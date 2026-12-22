@@ -100,5 +100,7 @@ uvicorn app.main:app --port 8000
 pytest -q                   # 8 passed
 ```
 
+**线下面试 / 离线演示**：Windows 直接双击 `start_demo.bat`（自动起服务、等 `/healthz` 就绪后开浏览器；已在运行则只开浏览器）。数据库 `data/recon.db` 已带大模型归因结果，断网也能讲；投屏 1280×720 / 1024×768 已验证不溢出。详见 `docs/interview-notes.md` 第七节。
+
 **Render**：`New +` → **Blueprint** → 选仓库 → 自动读 `render.yaml`（Docker / Free / Singapore / `/healthz`）→ 填 `LLM_API_KEY` → Apply。免费实例 15 分钟休眠，**面试前 5 分钟先打开预热**；冷启动自动 seed + ETL。
 **n8n**：`n8n/recon_webhook_workflow.json`（Webhook → HTTP Request 重试 3×2s → IF diff_count>0 → 通知），页面「模拟 n8n Webhook」走同一入口并在控制台回放。

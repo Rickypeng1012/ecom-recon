@@ -46,11 +46,31 @@ button{font-family:inherit}
 .pill-status.busy{border-color:#c7d2fe;background:#eef2ff;color:#4338ca}.pill-status.busy .dot{background:#6366f1;animation:pulse 1s infinite}
 @keyframes pulse{50%{opacity:.25}}
 .avatar{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#f59e0b,#f97316);color:#fff;font-weight:650;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none;cursor:default}
+@media(max-width:1320px){
+  .nav-inner{gap:14px}
+  .tabs{margin-left:0;gap:0}
+  .tabs a{padding:8px 10px;font-size:13px}
+  .nav-right{gap:6px}
+  #navPeriod{display:none}
+  .role-text i{display:none}
+  .role-chip{padding:3px 8px 3px 3px}
+  .role-text b{white-space:nowrap}
+}
 @media(max-width:1100px){
   .nav-inner{flex-wrap:wrap;height:auto;padding:10px 16px;gap:8px}
   .tabs{order:3;width:100%;overflow-x:auto;margin:0}
   .tabs a.active::after{display:none}
   .pill-status#navPeriod{display:none}
+}
+@media(max-width:640px){
+  .nav-inner{padding:10px 12px}
+  .brand-text i{display:none}
+  .brand-text b{font-size:13.5px}
+  #navEtl span{display:none}
+  #navEtl{padding:8px 10px}
+  #navAi{font-size:11px;padding:5px 8px}
+  .role-chip{padding:3px}
+  .role-caret{display:none}
 }
 
 /* ---------------- 按钮 ---------------- */
