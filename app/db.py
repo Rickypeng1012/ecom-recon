@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS raw_statement (
     source_file TEXT,
     row_no INTEGER,
     order_no TEXT,
+    store TEXT,
     statement_date TEXT,
     sku TEXT,
     qty TEXT,
@@ -89,6 +90,7 @@ CREATE TABLE IF NOT EXISTS clean_statements (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id TEXT NOT NULL,
     platform TEXT NOT NULL,
+    store TEXT,
     order_no TEXT NOT NULL,
     statement_date TEXT,
     sku TEXT,
@@ -109,6 +111,7 @@ CREATE INDEX IF NOT EXISTS idx_clean_run ON clean_statements(run_id, platform, o
 CREATE TABLE IF NOT EXISTS erp_orders (
     order_no TEXT PRIMARY KEY,
     platform TEXT,
+    store TEXT,
     sku TEXT,
     qty INTEGER,
     sale_amount REAL,
@@ -163,6 +166,7 @@ CREATE TABLE IF NOT EXISTS recon_diffs (
     run_id TEXT NOT NULL,
     order_no TEXT NOT NULL,
     platform TEXT,
+    store TEXT,
     diff_type TEXT NOT NULL,
     currency TEXT,
     statement_amount REAL,
@@ -201,7 +205,7 @@ CREATE TABLE IF NOT EXISTS ai_runs (
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
-    """轻量迁移：老库补人工确认字段（review_status / review_note / reviewed_at）。"""
+    """轻量迁移：老库补字段（人工确认列 + 店铺维度列）。"""
     cols = {r[1] for r in conn.execute("PRAGMA table_info(recon_diffs)")}
     for col, ddl in (
         ("review_status", "TEXT DEFAULT 'open'"),
@@ -210,6 +214,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
     ):
         if col not in cols:
             conn.execute(f"ALTER TABLE recon_diffs ADD COLUMN {col} {ddl}")
+    for table in ("raw_statement", "clean_statements", "erp_orders", "recon_diffs"):
+        tcols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if "store" not in tcols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN store TEXT")
 
 
 def init_db() -> None:

@@ -11,11 +11,11 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import ai, db, etl, seed
+from app import ai, assistant, db, etl, seed
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
@@ -124,6 +124,38 @@ def _build_overview() -> dict:
             (rid,),
         ).fetchone()
 
+        # 近 6 日 vs 前 6 日环比（GMV / 订单量）
+        d_sorted = sorted(daily, key=lambda x: x["date"])
+        last6, prev6 = d_sorted[-6:], d_sorted[-12:-6]
+        gmv_last, gmv_prev = sum(x["gmv"] for x in last6), sum(x["gmv"] for x in prev6)
+        orders_last, orders_prev = sum(x["orders"] for x in last6), sum(x["orders"] for x in prev6)
+        wow = {
+            "gmv": round((gmv_last - gmv_prev) / gmv_prev, 4) if gmv_prev else None,
+            "orders": round((orders_last - orders_prev) / orders_prev, 4) if orders_prev else None,
+            "last6_gmv": round(gmv_last, 2), "prev6_gmv": round(gmv_prev, 2),
+        }
+
+        # 店铺维度（3 平台 5 店）
+        diff_by_store = {r["store"]: (r["n"], r["amt"]) for r in conn.execute(
+            "SELECT store, COUNT(*) AS n, ROUND(SUM(diff_amount_cny), 2) AS amt FROM recon_diffs WHERE run_id = ? GROUP BY store", (rid,)
+        )}
+        stores = []
+        for r in conn.execute(
+            """SELECT store, platform, COUNT(DISTINCT order_no) AS orders,
+                      ROUND(SUM(CASE WHEN dup_rank = 1 THEN gross_amount ELSE 0 END)
+                            * CASE MAX(currency) WHEN 'USD' THEN 7.10 ELSE 1.0 END, 2) AS gmv,
+                      ROUND(SUM(CASE WHEN dup_rank = 1 THEN net_settlement ELSE 0 END)
+                            * CASE MAX(currency) WHEN 'USD' THEN 7.10 ELSE 1.0 END, 2) AS net_settlement
+               FROM clean_statements WHERE run_id = ? GROUP BY store, platform ORDER BY gmv DESC""", (rid,)
+        ):
+            s = dict(r)
+            dn, damt = diff_by_store.get(s["store"], (0, 0.0))
+            s["label"] = seed.STORE_NAMES.get(s["store"], s["store"] or "—")
+            s["platform_label"] = PLATFORM_LABELS.get(s["platform"], s["platform"])
+            s["diff_count"] = int(dn)
+            s["diff_amount_cny"] = float(damt or 0)
+            stores.append(s)
+
         review_map = {r["review_status"]: r["n"] for r in conn.execute(
             "SELECT COALESCE(review_status, 'open') AS review_status, COUNT(*) AS n FROM recon_diffs WHERE run_id = ? GROUP BY 1",
             (rid,),
@@ -143,6 +175,8 @@ def _build_overview() -> dict:
             "gross_margin": round(profit / net, 4) if net else 0,
             "diff_count": run["diff_count"],
             "diff_amount_cny": run["diff_amount_cny"],
+            "gmv_wow": wow["gmv"],
+            "orders_wow": wow["orders"],
             "matched_orders": run["matched_orders"],
             "orders": orders,
             "match_rate": round(run["matched_orders"] / orders, 4) if orders else 0,
@@ -185,6 +219,9 @@ def _build_overview() -> dict:
             "daily": daily,
             "diff_types": diff_types,
             "rejects": rejects,
+            "stores": stores,
+            "wow": wow,
+            "promo_date": "2026-12-12",
             "date_range": {"min_date": date_range["min_date"], "max_date": date_range["max_date"]},
             "latest_run": _run_dict(run),
             "ai": ai_info,
@@ -195,16 +232,124 @@ def _build_overview() -> dict:
         conn.close()
 
 
+PERIODS = (
+    ("H1", "2026-12-01", "2026-12-15", "JS20261215", "2026-12-01 ~ 2026-12-15", "上半月"),
+    ("H2", "2026-12-16", "2026-12-31", "JS20261231", "2026-12-16 ~ 2026-12-31", "下半月"),
+)
+
+
+def _build_statements() -> dict:
+    """结算单：按「平台 × 店铺 × 半月结算周期」汇总 应结 / 已回款 / 未回款 / 差异 / 状态。"""
+    conn = db.get_conn()
+    try:
+        run = _latest_run(conn)
+        if run is None:
+            return {"empty": True, "rows": [], "summary": {}}
+        rid = run["run_id"]
+        clean = db.rows(conn, """SELECT platform, store, order_no, statement_date, dup_rank, gross_amount,
+                                        net_settlement, currency FROM clean_statements WHERE run_id = ?""", (rid,))
+        bank = {r["order_no"]: r["received"] for r in conn.execute(
+            "SELECT order_no, SUM(received_amount) AS received FROM bank_settlements GROUP BY order_no")}
+        diffs = {r["order_no"]: dict(r) for r in conn.execute(
+            "SELECT order_no, diff_type, diff_amount_cny FROM recon_diffs WHERE run_id = ?", (rid,))}
+    finally:
+        conn.close()
+
+    agg: dict = {}
+    for c in clean:
+        if c["dup_rank"] != 1:
+            continue
+        half = "H1" if c["statement_date"] <= "2026-12-15" else "H2"
+        key = (half, c["platform"], c["store"] or "")
+        fx = db.FX.get(c["currency"], 1.0)
+        a = agg.setdefault(key, {"orders": 0, "gmv": 0.0, "net": 0.0, "received": 0.0, "diff_count": 0, "diff_cny": 0.0})
+        a["orders"] += 1
+        a["gmv"] += c["gross_amount"] * fx
+        a["net"] += c["net_settlement"] * fx
+        a["received"] += max(0.0, float(bank.get(c["order_no"]) or 0.0)) * fx
+        d = diffs.get(c["order_no"])
+        if d:
+            a["diff_count"] += 1
+            a["diff_cny"] += d["diff_amount_cny"]
+
+    rows = []
+    for half, start, end, no_prefix, period_label, _half_label in PERIODS:
+        for (h, platform, store), a in sorted(agg.items()):
+            if h != half:
+                continue
+            net = round(a["net"], 2)
+            received = round(min(a["received"], net) if net > 0 else a["received"], 2)
+            unpaid = round(max(net - received, 0.0), 2)
+            short = seed.STORE_SHORTS.get(store, "XXX")
+            if unpaid > 0.005:
+                status, tone = "待回款", "danger"
+            elif a["diff_count"] > 0:
+                status, tone = "有差异", "warn"
+            else:
+                status, tone = "已结清", "ok"
+            rows.append({
+                "no": f"{no_prefix}{short}01", "half": half, "period_start": start, "period_end": end,
+                "period_label": period_label, "platform": platform,
+                "platform_label": PLATFORM_LABELS.get(platform, platform),
+                "store": store, "store_label": seed.STORE_NAMES.get(store, store),
+                "orders": a["orders"], "gmv_cny": round(a["gmv"], 2), "net_cny": net,
+                "received_cny": received, "unpaid_cny": unpaid,
+                "diff_count": a["diff_count"], "diff_cny": round(a["diff_cny"], 2),
+                "status": status, "status_label": status, "status_tone": tone,
+            })
+    rows.sort(key=lambda r: (r["half"], r["platform"], r["store"]))
+    summary = {
+        "statements": len(rows),
+        "net_cny": round(sum(r["net_cny"] for r in rows), 2),
+        "received_cny": round(sum(r["received_cny"] for r in rows), 2),
+        "unpaid_cny": round(sum(r["unpaid_cny"] for r in rows), 2),
+        "diff_cny": round(sum(r["diff_cny"] for r in rows), 2),
+        "store_count": len({r["store"] for r in rows}),
+        "risk_count": sum(1 for r in rows if r["status_tone"] != "ok"),
+    }
+    return {"rows": rows, "summary": summary, "run_id": rid}
+
+
 # ---------------------------------------------------------------------------
 # 路由
 # ---------------------------------------------------------------------------
 
 
+def _page(name: str) -> FileResponse:
+    path = STATIC_DIR / name
+    if not path.exists():
+        raise HTTPException(status_code=404, detail=f"{name} 不存在")
+    return FileResponse(path, media_type="text/html; charset=utf-8")
+
+
 @app.get("/", include_in_schema=False)
-def index():
-    if INDEX_FILE.exists():
-        return FileResponse(INDEX_FILE, media_type="text/html; charset=utf-8")
-    return JSONResponse({"message": "static/index.html 不存在"}, status_code=404)
+def page_dashboard():
+    return _page("index.html")
+
+
+@app.get("/recon", include_in_schema=False)
+def page_recon():
+    return _page("recon.html")
+
+
+@app.get("/statements", include_in_schema=False)
+def page_statements():
+    return _page("statements.html")
+
+
+@app.get("/orders/{order_no}", include_in_schema=False)
+def page_order(order_no: str):
+    return _page("order.html")
+
+
+@app.get("/data", include_in_schema=False)
+def page_data():
+    return _page("data.html")
+
+
+@app.get("/assistant", include_in_schema=False)
+def page_assistant():
+    return _page("assistant.html")
 
 
 @app.get("/healthz", tags=["meta"])
@@ -229,6 +374,7 @@ def api_overview():
 def api_diffs(
     diff_type: str | None = Query(default=None, description="按差异类型过滤"),
     platform: str | None = Query(default=None, description="按平台过滤：tmall/douyin/amazon"),
+    store: str | None = Query(default=None, description="按店铺过滤"),
 ):
     rid = _latest_run_id()
     if rid is None:
@@ -241,6 +387,9 @@ def api_diffs(
     if platform:
         sql += " AND platform = ?"
         params.append(platform)
+    if store:
+        sql += " AND store = ?"
+        params.append(store)
     sql += " ORDER BY diff_amount_cny DESC, order_no"
     conn = db.get_conn()
     try:
@@ -248,6 +397,29 @@ def api_diffs(
     finally:
         conn.close()
     return {"run_id": rid, "count": len(items), "items": items}
+
+
+@app.get("/api/statements", tags=["recon"])
+def api_statements():
+    """结算单列表（平台 × 店铺 × 半月周期）：单号 / 应结 / 已回款 / 未回款 / 差异 / 状态。"""
+    return _build_statements()
+
+
+class ChatIn(BaseModel):
+    messages: list[dict] = Field(min_length=1, max_length=40)
+
+
+@app.post("/api/assistant/chat", tags=["ai"])
+def api_assistant_chat(payload: ChatIn):
+    """AI 对账助手：SSE 流式输出（data: {"delta": "..."}，结束 data: {"done": true, "mode": "llm|rule"}）。"""
+    rid = _latest_run_id()
+    if rid is None:
+        raise HTTPException(status_code=409, detail="尚未执行 ETL")
+    return StreamingResponse(
+        assistant.stream_chat(rid, payload.messages),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.get("/api/order/{order_no}", tags=["recon"])
@@ -265,12 +437,14 @@ def api_order(order_no: str):
         payload = {
             "order_no": ono,
             "platform_label": PLATFORM_LABELS.get(diff["platform"], diff["platform"]),
+            "store": diff["store"] or "",
+            "store_label": seed.STORE_NAMES.get(diff["store"], diff["store"] or "—"),
             "diff_type_label": DIFF_TYPE_LABELS.get(diff["diff_type"], diff["diff_type"]),
             "diff": diff,
-            "raw": db.rows(conn, """SELECT row_no, source_file, order_no, statement_date, sku, qty, gross_amount,
+            "raw": db.rows(conn, """SELECT row_no, source_file, order_no, store, statement_date, sku, qty, gross_amount,
                                            commission, promo_fee, refund_amount, currency
                                     FROM raw_statement WHERE run_id = ? AND UPPER(TRIM(order_no)) = ? ORDER BY row_no""", (rid, ono)),
-            "clean": db.rows(conn, """SELECT row_no, order_no, statement_date, sku, qty, gross_amount, commission,
+            "clean": db.rows(conn, """SELECT row_no, order_no, store, statement_date, sku, qty, gross_amount, commission,
                                              promo_fee, refund_amount, net_settlement, currency, is_duplicate, dup_rank
                                       FROM clean_statements WHERE run_id = ? AND order_no = ? ORDER BY dup_rank, row_no""", (rid, ono)),
             "erp": db.one(conn, "SELECT * FROM erp_orders WHERE order_no = ?", (ono,)),
@@ -316,10 +490,10 @@ def api_explorer():
         raise HTTPException(status_code=409, detail="尚未执行 ETL")
     conn = db.get_conn()
     try:
-        raw = db.rows(conn, """SELECT platform, source_file, row_no, order_no, statement_date, sku, qty,
+        raw = db.rows(conn, """SELECT platform, source_file, row_no, order_no, store, statement_date, sku, qty,
                                       gross_amount, commission, promo_fee, refund_amount, currency
                                FROM raw_statement WHERE run_id = ? ORDER BY platform, row_no""", (rid,))
-        clean = db.rows(conn, """SELECT platform, row_no, order_no, statement_date, sku, qty, gross_amount, commission,
+        clean = db.rows(conn, """SELECT platform, store, row_no, order_no, statement_date, sku, qty, gross_amount, commission,
                                         promo_fee, refund_amount, net_settlement, currency, is_duplicate, dup_rank
                                  FROM clean_statements WHERE run_id = ? ORDER BY platform, dup_rank, row_no""", (rid,))
         rejects = db.rows(conn, "SELECT source_file, row_no, reason, raw_json FROM raw_rejects WHERE run_id = ? ORDER BY source_file, row_no", (rid,))
@@ -416,12 +590,13 @@ def api_export_csv():
 
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["订单号", "平台", "差异类型", "差异类型说明", "币种", "平台净结算", "ERP金额", "银行回款",
+    writer.writerow(["订单号", "平台", "店铺", "差异类型", "差异类型说明", "币种", "平台净结算", "ERP金额", "银行回款",
                      "差异金额", "差异金额(CNY)", "AI类别", "AI类别说明", "根因", "建议动作", "置信度", "需人工",
                      "归因模式", "处理状态", "明细"])
     for d in items:
         writer.writerow([
-            d["order_no"], PLATFORM_LABELS.get(d["platform"], d["platform"]), d["diff_type"],
+            d["order_no"], PLATFORM_LABELS.get(d["platform"], d["platform"]),
+            seed.STORE_NAMES.get(d["store"], d["store"] or ""), d["diff_type"],
             DIFF_TYPE_LABELS.get(d["diff_type"], d["diff_type"]), d["currency"],
             "" if d["statement_amount"] is None else f"{d['statement_amount']:.2f}",
             "" if d["erp_amount"] is None else f"{d['erp_amount']:.2f}",

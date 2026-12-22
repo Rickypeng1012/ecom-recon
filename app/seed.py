@@ -73,15 +73,36 @@ CHANNELS: dict[str, list[str]] = {
     "amazon": ["Amazon Pay", "派安盈 PingPong"],
 }
 
-STATEMENT_HEADER = ["order_no", "statement_date", "sku", "qty", "gross_amount",
+# 店铺：3 个平台共 5 家店（(店铺码, 中文名, 短码, 订单占比)）
+STORES: dict[str, list[tuple[str, str, str, float]]] = {
+    "tmall": [("tmall-flagship", "天猫旗舰店", "TMF", 0.62), ("tmall-specialty", "天猫影像专营店", "TMS", 0.38)],
+    "douyin": [("dy-official", "抖音官方旗舰店", "DYF", 0.60), ("dy-specialty", "抖音影像专营店", "DYS", 0.40)],
+    "amazon": [("amazon-us", "Amazon 北美店", "AMZ", 1.0)],
+}
+STORE_NAMES: dict[str, str] = {code: name for opts in STORES.values() for code, name, _s, _r in opts}
+STORE_SHORTS: dict[str, str] = {code: short for opts in STORES.values() for code, _n, short, _r in opts}
+STORE_NAME_TO_CODE: dict[str, str] = {name: code for opts in STORES.values() for code, name, _s, _r in opts}
+
+STATEMENT_HEADER = ["order_no", "store", "statement_date", "sku", "qty", "gross_amount",
                     "commission", "promo_fee", "refund_amount", "currency"]
-ERP_HEADER = ["order_no", "platform", "sku", "qty", "sale_amount", "cost_amount",
+ERP_HEADER = ["order_no", "platform", "store", "sku", "qty", "sale_amount", "cost_amount",
               "shipping_cost", "order_status", "order_time", "currency"]
 BANK_HEADER = ["payout_date", "order_no", "received_amount", "currency", "channel"]
 
 
 def q2(value) -> Decimal:
     return Decimal(str(value)).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def _pick_store(rng: random.Random, platform: str) -> tuple[str, str]:
+    r = rng.random()
+    acc = 0.0
+    for code, name, _short, share in STORES[platform]:
+        acc += share
+        if r <= acc:
+            return code, name
+    code, name, _short, _share = STORES[platform][-1]
+    return code, name
 
 
 def _build_orders(rng: random.Random):
@@ -93,6 +114,7 @@ def _build_orders(rng: random.Random):
         for i in range(cfg["count"]):
             oid = f"{cfg['prefix']}{cfg['start'] + i}"
             anomaly = ANOMALIES.get(oid)
+            store_code, store_name = _pick_store(rng, platform)
             sku, price = rng.choice(CATALOG[platform])
             qty = rng.choice([1, 1, 1, 2])
             gross = q2(price * qty)
@@ -107,7 +129,7 @@ def _build_orders(rng: random.Random):
             shipping = q2(rng.choice(cfg["ship"]))
 
             erp = {
-                "order_no": oid, "platform": platform.upper(), "sku": sku, "qty": qty,
+                "order_no": oid, "platform": platform.upper(), "store": store_name, "sku": sku, "qty": qty,
                 "sale_amount": gross, "cost_amount": cost, "shipping_cost": shipping,
                 "order_status": "SETTLED",
                 "order_time": datetime(2026, 12, day.day, hh, mm, ss),
@@ -133,7 +155,8 @@ def _build_orders(rng: random.Random):
                 erp["sale_amount"] = (gross - Decimal("20.00")).quantize(CENT)
 
             orders.append({
-                "platform": platform, "order_no": oid, "day": day, "sku": sku, "qty": qty,
+                "platform": platform, "store": store_code, "store_name": store_name,
+                "order_no": oid, "day": day, "sku": sku, "qty": qty,
                 "gross": gross, "commission": commission, "promo": promo, "refund": refund,
                 "net": net, "currency": cfg["currency"], "anomaly": anomaly,
                 "hh": hh, "mm": mm, "ss": ss,
@@ -145,7 +168,7 @@ def _build_orders(rng: random.Random):
 
     # ERP 有单、平台账单无结算（ERP_ONLY 埋点）
     erps.append({
-        "order_no": "TM-9001", "platform": "TMALL", "sku": "LENS-50F18", "qty": 1,
+        "order_no": "TM-9001", "platform": "TMALL", "store": "天猫旗舰店", "sku": "LENS-50F18", "qty": 1,
         "sale_amount": Decimal("1999.00"), "cost_amount": Decimal("1580.00"),
         "shipping_cost": Decimal("15.00"), "order_status": "SETTLED",
         "order_time": datetime(2026, 12, 16, 14, 5, 0), "currency": "CNY",
@@ -174,7 +197,7 @@ def _statement_rows(orders: list[dict], rng: random.Random) -> dict[str, list[di
                 no = oid + " "             # 行尾空格
             currency = "RMB" if rng.random() < 0.12 else "CNY"   # 币种别名
             row = {
-                "order_no": no, "statement_date": o["day"].strftime("%Y/%m/%d"), "sku": o["sku"],
+                "order_no": no, "store": o["store_name"], "statement_date": o["day"].strftime("%Y/%m/%d"), "sku": o["sku"],
                 "qty": str(o["qty"]), "gross_amount": _fmt_cny(o["gross"]),
                 "commission": _fmt_cny(o["commission"]), "promo_fee": _fmt_cny(o["promo"]),
                 "refund_amount": _fmt_cny(o["refund"]), "currency": currency,
@@ -182,7 +205,7 @@ def _statement_rows(orders: list[dict], rng: random.Random) -> dict[str, list[di
         elif p == "douyin":
             promo = "" if (o["promo"] == 0 and rng.random() < 0.5) else f"{o['promo']:,.2f}"
             row = {
-                "order_no": oid,
+                "order_no": oid, "store": o["store_name"],
                 "statement_date": f"{o['day']:%Y-%m-%d} {o['hh']:02d}:{o['mm']:02d}:{o['ss']:02d}",
                 "sku": o["sku"], "qty": str(o["qty"]), "gross_amount": f"{o['gross']:,.2f}",
                 "commission": f"{o['commission']:,.2f}", "promo_fee": promo,
@@ -191,7 +214,7 @@ def _statement_rows(orders: list[dict], rng: random.Random) -> dict[str, list[di
         else:
             d = o["day"].strftime("%m/%d/%Y") if rng.random() < 0.5 else o["day"].strftime("%Y-%m-%d")
             row = {
-                "order_no": oid, "statement_date": d, "sku": o["sku"], "qty": str(o["qty"]),
+                "order_no": oid, "store": o["store_name"], "statement_date": d, "sku": o["sku"], "qty": str(o["qty"]),
                 "gross_amount": _fmt_usd(o["gross"]), "commission": _fmt_usd(o["commission"]),
                 "promo_fee": _fmt_usd(o["promo"]), "refund_amount": _fmt_usd(o["refund"]),
                 "currency": "usd",
@@ -202,12 +225,12 @@ def _statement_rows(orders: list[dict], rng: random.Random) -> dict[str, list[di
 
     # 脏数据（会被清洗拒收）
     rows["tmall"].append({
-        "order_no": "TM-9101", "statement_date": "2026/12/14", "sku": "GIMBAL-S1", "qty": "0",
+        "order_no": "TM-9101", "store": "天猫旗舰店", "statement_date": "2026/12/14", "sku": "GIMBAL-S1", "qty": "0",
         "gross_amount": "¥1,299.00", "commission": "¥64.95", "promo_fee": "¥0.00",
         "refund_amount": "¥0.00", "currency": "CNY",
     })
     rows["douyin"].append({
-        "order_no": "DY-9201", "statement_date": "2026-12-15 10:22:31", "sku": "TRI-CF1", "qty": "1",
+        "order_no": "DY-9201", "store": "抖音官方旗舰店", "statement_date": "2026-12-15 10:22:31", "sku": "TRI-CF1", "qty": "1",
         "gross_amount": "-", "commission": "", "promo_fee": "",
         "refund_amount": "", "currency": "CNY",
     })
@@ -218,7 +241,7 @@ def _erp_rows(erps: list[dict]) -> list[dict]:
     out = []
     for e in sorted(erps, key=lambda x: x["order_no"]):
         out.append({
-            "order_no": e["order_no"], "platform": e["platform"], "sku": e["sku"], "qty": str(e["qty"]),
+            "order_no": e["order_no"], "platform": e["platform"], "store": e["store"], "sku": e["sku"], "qty": str(e["qty"]),
             "sale_amount": f"{e['sale_amount']:.2f}", "cost_amount": f"{e['cost_amount']:.2f}",
             "shipping_cost": f"{e['shipping_cost']:.2f}", "order_status": e["order_status"],
             "order_time": e["order_time"].strftime("%Y-%m-%d %H:%M:%S"), "currency": e["currency"],

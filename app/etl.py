@@ -44,10 +44,10 @@ STATEMENT_FILES = (
 SQL_DEDUPE = """
 -- 去重：同一 (platform, order_no) 多行 → ROW_NUMBER 排名，rn>1 标记为重复结算
 INSERT INTO clean_statements (
-    run_id, platform, order_no, statement_date, sku, qty, gross_amount, commission,
+    run_id, platform, store, order_no, statement_date, sku, qty, gross_amount, commission,
     promo_fee, refund_amount, net_settlement, currency, is_duplicate, dup_rank, row_no
 )
-SELECT :run_id, platform, order_no, statement_date, sku, qty, gross_amount, commission,
+SELECT :run_id, platform, store, order_no, statement_date, sku, qty, gross_amount, commission,
        promo_fee, refund_amount, net_settlement, currency,
        CASE WHEN rn > 1 THEN 1 ELSE 0 END AS is_duplicate,
        rn AS dup_rank,
@@ -62,7 +62,7 @@ ORDER BY row_no;
 SQL_RECONCILE = """
 -- 三方对账：账单（去重后汇总）× ERP 订单 × 银行回款，按优先级判定差异类型
 WITH stmt AS (
-    SELECT platform, order_no, MAX(currency) AS currency,
+    SELECT platform, order_no, MAX(store) AS store, MAX(currency) AS currency,
            SUM(CASE WHEN dup_rank = 1 THEN gross_amount ELSE 0 END)   AS gross_amount,
            SUM(CASE WHEN dup_rank = 1 THEN net_settlement ELSE 0 END) AS net_settlement,
            SUM(CASE WHEN dup_rank > 1 THEN net_settlement ELSE 0 END) AS dup_net,
@@ -77,7 +77,7 @@ bank AS (
     GROUP BY order_no
 ),
 joined AS (
-    SELECT s.platform, s.order_no, s.currency, s.gross_amount, s.net_settlement, s.dup_net, s.dup_extra,
+    SELECT s.platform, s.store, s.order_no, s.currency, s.gross_amount, s.net_settlement, s.dup_net, s.dup_extra,
            e.order_no AS erp_no, e.sale_amount AS erp_sale, e.order_status, e.currency AS erp_currency,
            b.order_no AS bank_no, b.received_amount
     FROM stmt s
@@ -104,7 +104,7 @@ ORDER BY platform, order_no;
 
 SQL_ERP_ONLY = """
 -- 反连接：ERP 有单、平台账单无结算（LEFT JOIN ... IS NULL）
-SELECT e.platform, e.order_no, e.currency, e.sale_amount, e.order_status
+SELECT e.platform, e.store, e.order_no, e.currency, e.sale_amount, e.order_status
 FROM erp_orders e
 LEFT JOIN (
     SELECT DISTINCT order_no
@@ -190,12 +190,12 @@ ORDER BY statement_date, platform;
 
 SQL_AUDIT_DEDUPE = """
 -- 只读校验：重复结算明细（同一 platform + order_no 出现多行）
-SELECT platform, order_no, COUNT(*) AS lines,
+SELECT platform, store, order_no, COUNT(*) AS lines,
        ROUND(SUM(net_settlement), 2) AS settled_total,
        ROUND(SUM(CASE WHEN dup_rank > 1 THEN net_settlement ELSE 0 END), 2) AS duplicate_extra
 FROM clean_statements
 WHERE run_id = :run_id
-GROUP BY platform, order_no
+GROUP BY platform, store, order_no
 HAVING COUNT(*) > 1
 ORDER BY duplicate_extra DESC;
 """
@@ -276,6 +276,14 @@ def normalize_currency(raw) -> str | None:
     return CURRENCY_ALIASES.get(s) or CURRENCY_ALIASES.get(s.upper())
 
 
+def normalize_store(raw) -> str | None:
+    """店铺名归一：账单 / ERP 里的中文店铺名 → 店铺码（未知店铺返回 None）。"""
+    name = str(raw or "").strip()
+    if not name:
+        return None
+    return seed.STORE_NAME_TO_CODE.get(name)
+
+
 def _d(value) -> Decimal | None:
     if value is None:
         return None
@@ -296,12 +304,13 @@ def _extract(conn, run_id: str) -> dict:
             for row_no, row in enumerate(reader, start=2):
                 raw = {k: ("" if v is None else v) for k, v in row.items() if k}
                 conn.execute(
-                    """INSERT INTO raw_statement (run_id, platform, source_file, row_no, order_no, statement_date,
+                    """INSERT INTO raw_statement (run_id, platform, source_file, row_no, order_no, store, statement_date,
                            sku, qty, gross_amount, commission, promo_fee, refund_amount, currency, raw_json)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                    (run_id, platform, fname, row_no, raw.get("order_no"), raw.get("statement_date"), raw.get("sku"),
-                     raw.get("qty"), raw.get("gross_amount"), raw.get("commission"), raw.get("promo_fee"),
-                     raw.get("refund_amount"), raw.get("currency"), json.dumps(raw, ensure_ascii=False)),
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (run_id, platform, fname, row_no, raw.get("order_no"), raw.get("store"), raw.get("statement_date"),
+                     raw.get("sku"), raw.get("qty"), raw.get("gross_amount"), raw.get("commission"),
+                     raw.get("promo_fee"), raw.get("refund_amount"), raw.get("currency"),
+                     json.dumps(raw, ensure_ascii=False)),
                 )
                 rows += 1
     return {"rows": rows}
@@ -314,7 +323,7 @@ def _clean(conn, run_id: str) -> dict:
     conn.execute("DROP TABLE IF EXISTS temp.stg_clean")
     conn.execute(
         """CREATE TEMP TABLE stg_clean (
-            platform TEXT, order_no TEXT, statement_date TEXT, sku TEXT, qty INTEGER,
+            platform TEXT, store TEXT, order_no TEXT, statement_date TEXT, sku TEXT, qty INTEGER,
             gross_amount REAL, commission REAL, promo_fee REAL, refund_amount REAL,
             net_settlement REAL, currency TEXT, row_no INTEGER)"""
     )
@@ -367,13 +376,19 @@ def _clean(conn, run_id: str) -> dict:
         if reason is None and not sku:
             reason = "SKU 为空"
 
+        store = None
+        if reason is None:
+            store = normalize_store(r["store"])
+            if store is None:
+                reason = f"店铺无法识别（{str(r['store'] or '').strip() or '空'}）"
+
         if reason is not None:
             rejects.append((run_id, r["source_file"], r["row_no"], reason, r["raw_json"]))
             continue
 
         net = (gross - fees["commission"] - fees["promo_fee"] - fees["refund_amount"]).quantize(CENT)
         valid.append((
-            r["platform"], order_no, date_iso, sku, qty, float(gross), float(fees["commission"]),
+            r["platform"], store, order_no, date_iso, sku, qty, float(gross), float(fees["commission"]),
             float(fees["promo_fee"]), float(fees["refund_amount"]), float(net), currency, r["row_no"],
         ))
 
@@ -381,9 +396,9 @@ def _clean(conn, run_id: str) -> dict:
         "INSERT INTO raw_rejects (run_id, source_file, row_no, reason, raw_json) VALUES (?,?,?,?,?)", rejects
     )
     conn.executemany(
-        """INSERT INTO temp.stg_clean (platform, order_no, statement_date, sku, qty, gross_amount, commission,
+        """INSERT INTO temp.stg_clean (platform, store, order_no, statement_date, sku, qty, gross_amount, commission,
                promo_fee, refund_amount, net_settlement, currency, row_no)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         valid,
     )
     # 去重在 SQLite 里用窗口函数完成（见 SQL_DEDUPE）
@@ -407,10 +422,11 @@ def _load(conn) -> dict:
             cost = parse_money(row.get("cost_amount")) or Decimal("0.00")
             ship = parse_money(row.get("shipping_cost")) or Decimal("0.00")
             conn.execute(
-                """INSERT OR REPLACE INTO erp_orders (order_no, platform, sku, qty, sale_amount, cost_amount,
-                       shipping_cost, order_status, order_time, currency) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                """INSERT OR REPLACE INTO erp_orders (order_no, platform, store, sku, qty, sale_amount, cost_amount,
+                       shipping_cost, order_status, order_time, currency) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                 (str(row["order_no"]).strip().upper(), str(row["platform"]).strip().lower(),
-                 str(row["sku"]).strip(), int(float(row["qty"])), float(sale), float(cost), float(ship),
+                 normalize_store(row.get("store")) or "", str(row["sku"]).strip(), int(float(row["qty"])),
+                 float(sale), float(cost), float(ship),
                  str(row["order_status"]).strip().upper(), str(row["order_time"]).strip(),
                  normalize_currency(row.get("currency")) or "CNY"),
             )
@@ -477,7 +493,7 @@ def _reconcile(conn, run_id: str) -> dict:
             continue
 
         diffs.append({
-            "order_no": r["order_no"], "platform": r["platform"], "diff_type": t, "currency": cur,
+            "order_no": r["order_no"], "platform": r["platform"], "store": r["store"], "diff_type": t, "currency": cur,
             "statement_amount": float(stmt_amt) if stmt_amt is not None else None,
             "erp_amount": float(erp_amt) if erp_amt is not None else None,
             "received_amount": float(recv) if recv is not None else None,
@@ -492,7 +508,7 @@ def _reconcile(conn, run_id: str) -> dict:
         fx = FX.get(cur, Decimal("1"))
         amt = _d(r["sale_amount"])
         diffs.append({
-            "order_no": r["order_no"], "platform": r["platform"], "diff_type": "ERP_ONLY", "currency": cur,
+            "order_no": r["order_no"], "platform": r["platform"], "store": r["store"], "diff_type": "ERP_ONLY", "currency": cur,
             "statement_amount": None, "erp_amount": float(amt), "received_amount": None,
             "diff_amount": float(amt), "diff_amount_cny": float((amt * fx).quantize(CENT)),
             "detail": f"ERP 有已结算订单 {amt:.2f} {cur}，平台账单中无结算记录",
@@ -501,9 +517,9 @@ def _reconcile(conn, run_id: str) -> dict:
     # DWS/ADS 是「最新 run 的快照」：先清空再写入，重复点「重新抽取」不会叠加旧差异
     conn.execute("DELETE FROM recon_diffs")
     conn.executemany(
-        """INSERT INTO recon_diffs (run_id, order_no, platform, diff_type, currency, statement_amount,
+        """INSERT INTO recon_diffs (run_id, order_no, platform, store, diff_type, currency, statement_amount,
                erp_amount, received_amount, diff_amount, diff_amount_cny, detail)
-           VALUES (:run_id, :order_no, :platform, :diff_type, :currency, :statement_amount,
+           VALUES (:run_id, :order_no, :platform, :store, :diff_type, :currency, :statement_amount,
                :erp_amount, :received_amount, :diff_amount, :diff_amount_cny, :detail)""",
         [dict(d, run_id=run_id) for d in diffs],
     )

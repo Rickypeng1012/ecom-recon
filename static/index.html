@@ -3,296 +3,89 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>电商多平台核算与对账台 · Ecom Recon</title>
-<link rel="stylesheet" href="/static/app.css">
+<title>对账驾驶舱 · 星城影像 Ecom Recon</title>
+<link rel="stylesheet" href="/static/base.css">
 </head>
 <body>
-<div class="app">
-  <aside class="side">
-    <div class="side-brand">
-      <div class="logo">ER</div>
-      <div>
-        <div class="side-title">Ecom Recon</div>
-        <div class="side-sub">多平台核算与对账台</div>
-      </div>
+<header id="topnav"></header>
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h1>对账驾驶舱</h1>
+      <p id="pageSub">星城影像器材 · 3 平台 5 家店铺 · 结算周期 —</p>
     </div>
-    <nav class="nav" id="nav">
-      <div class="nav-label">工作区</div>
-      <a class="nav-item" data-view="overview" href="#/overview">
-        <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-        总览
+    <div class="page-actions">
+      <a class="btn btn-soft" href="/api/diffs/export.csv" download>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 11l5 5 5-5M4 20h16"/></svg>导出差异 CSV
       </a>
-      <a class="nav-item" data-view="diffs" href="#/diffs">
-        <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h9M4 18h6"/><circle cx="18" cy="16" r="3.2"/><path d="M18 14.6v1.9M18 17.9v.01"/></svg>
-        差异工作台
-        <span class="nav-badge" id="navDiffBadge">–</span>
-      </a>
-      <a class="nav-item" data-view="etl" href="#/etl">
-        <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v6c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8v-6"/><path d="M4.5 11.5v6c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8v-6"/></svg>
-        ETL 与数据质量
-      </a>
-      <a class="nav-item" data-view="rules" href="#/rules">
-        <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6M13.5 4l-3 16"/></svg>
-        口径 · SQL · 接口
-      </a>
-    </nav>
-    <div class="side-foot">
-      <button class="btn-tour" id="btnTour" title="按剧本带你走一遍（约 1 分钟）">
-        <svg viewBox="0 0 24 24" fill="currentColor" width="13" height="13"><path d="M8 5.5v13l11-6.5z"/></svg>
-        开始演示导览
-      </button>
-      <div class="side-meta">
-        <div>固定种子 20261222 · 可复现</div>
-        <div>FastAPI · SQLite · 零 CDN</div>
-      </div>
+      <a class="btn btn-primary" href="/recon">进入对账工作台 →</a>
     </div>
-  </aside>
-
-  <div class="main">
-    <header class="topbar">
-      <div class="tb-left">
-        <h1 id="viewTitle">总览</h1>
-        <p id="viewSub">天猫 · 抖音 · 亚马逊 ｜ 平台账单 × ERP 订单 × 银行回款 三方对账</p>
-      </div>
-      <div class="tb-actions">
-        <button class="btn btn-primary" id="btnEtl">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg><span>重新抽取 &amp; 核算</span>
-        </button>
-        <button class="btn btn-soft" id="btnAi">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 2.5l1.9 5.1L18 9.5l-5.1 1.9L11 16.5l-1.9-5.1L4 9.5l5.1-1.9z"/><path d="M18.5 14l.85 2.25L21.6 17.1l-2.25.85L18.5 20.2l-.85-2.25-2.25-.85 2.25-.85z"/></svg><span>AI 归因</span>
-        </button>
-        <button class="btn btn-soft" id="btnWebhook">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg><span>模拟 n8n Webhook</span>
-        </button>
-        <a class="btn btn-soft" href="/api/diffs/export.csv" download>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 11l5 5 5-5M4 20h16"/></svg><span>导出 CSV</span>
-        </a>
-        <a class="btn btn-ghost" href="/docs" target="_blank" rel="noopener">/docs</a>
-      </div>
-    </header>
-
-    <div class="statusbar" id="statusbar">
-      <span class="badge badge-ai" id="badgeAi"><i class="dot"></i>AI 归因：加载中…</span>
-      <span class="badge" id="badgeDate"><i class="dot"></i>数据日期 —</span>
-      <span class="badge" id="badgeEtl"><i class="dot"></i>ETL —</span>
-      <span class="badge badge-rev" id="badgeReview"><i class="dot"></i>人工确认 —</span>
-    </div>
-
-    <main class="content">
-      <!-- ============ 总览 ============ -->
-      <section class="view" data-view="overview">
-        <div class="kpis" id="kpis"></div>
-
-        <div class="grid2">
-          <div class="card">
-            <div class="card-h">
-              <h3>每日趋势 <span class="hint">CNY · 去重后按日聚合</span></h3>
-              <div class="seg" id="dailySeg">
-                <button class="seg-btn active" data-metric="amount">金额</button>
-                <button class="seg-btn" data-metric="orders">订单量</button>
-              </div>
-            </div>
-            <div class="legend" id="dailyLegend" style="margin-bottom:6px"></div>
-            <div class="chart" id="chartDaily"></div>
-          </div>
-          <div class="card">
-            <div class="card-h">
-              <h3>各平台 GMV vs 净结算 <span class="hint">点击柱条 → 筛选该平台差异</span></h3>
-              <div class="legend"><span><i style="background:#2563eb"></i>GMV</span><span><i style="background:#0d9488"></i>净结算</span></div>
-            </div>
-            <div class="chart" id="chartPlatform"></div>
-          </div>
-        </div>
-
-        <div class="grid3">
-          <div class="card">
-            <div class="card-h"><h3>差异类型分布 <span class="hint">按金额排序 · 点击定位</span></h3></div>
-            <div class="chart" id="chartTypes"></div>
-          </div>
-          <div class="card">
-            <div class="card-h"><h3>对账健康度 <span class="hint">本次 run</span></h3></div>
-            <div id="healthPanel"></div>
-          </div>
-          <div class="card">
-            <div class="card-h"><h3>本期重点差异 <span class="hint">金额 Top 3 · 点击下钻</span></h3></div>
-            <div id="topDiffs"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============ 差异工作台 ============ -->
-      <section class="view" data-view="diffs">
-        <div class="card filters-card">
-          <div class="filterbar">
-            <div class="chips" id="typeChips"></div>
-            <div class="filter-right">
-              <div class="pills" id="platformPills"></div>
-              <input type="search" id="fQ" placeholder="搜索订单号 / 明细…">
-              <label class="check"><input type="checkbox" id="fHuman">仅需人工</label>
-              <select id="fStatus">
-                <option value="">全部状态</option>
-                <option value="open">待处理</option>
-                <option value="processing">处理中</option>
-                <option value="confirmed">已确认</option>
-                <option value="ignored">已忽略</option>
-              </select>
-              <select id="fSort">
-                <option value="amount_desc">金额高 → 低</option>
-                <option value="amount_asc">金额低 → 高</option>
-                <option value="conf_asc">置信度低 → 高</option>
-                <option value="order_asc">订单号 A → Z</option>
-              </select>
-            </div>
-          </div>
-          <div class="tableWrap" id="diffTableWrap">
-            <table class="diff">
-              <thead>
-                <tr>
-                  <th>订单号</th><th>平台</th><th>差异类型 / 明细</th><th>币种</th>
-                  <th class="num">平台净结算</th><th class="num">ERP 金额</th><th class="num">银行回款</th><th class="num">差异金额(CNY)</th>
-                  <th>AI 归因 · 根因</th><th class="num">置信度</th><th>人工</th><th>处理状态</th>
-                </tr>
-              </thead>
-              <tbody id="diffBody"><tr><td colspan="12" class="empty">加载中…</td></tr></tbody>
-            </table>
-          </div>
-          <div class="table-foot">
-            <span id="diffSummary"></span>
-            <span class="hint">点击任意行 → 打开订单 360° 抽屉（ODS 原始 → 清洗 → 对账 → AI 归因 → 人工确认）</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============ ETL 与数据质量 ============ -->
-      <section class="view" data-view="etl">
-        <div class="card">
-          <div class="card-h">
-            <h3>ETL 流水线 <span class="hint">最近一次运行 · 每步行数与耗时</span></h3>
-            <span class="hint" id="pipelineMeta"></span>
-          </div>
-          <div class="pipeline" id="pipeline"></div>
-        </div>
-
-        <div class="card mt">
-          <div class="card-h">
-            <h3>数据浏览 <span class="hint">同一份数据的「清洗前 vs 清洗后 vs 拒收」——橙色即被清洗规则识别出的脏格式</span></h3>
-            <div class="seg" id="explorerSeg">
-              <button class="seg-btn active" data-tab="raw">ODS 原始 <b id="cntRaw">–</b></button>
-              <button class="seg-btn" data-tab="clean">DWD 清洗后 <b id="cntClean">–</b></button>
-              <button class="seg-btn" data-tab="rejects">拒收 <b id="cntRej">–</b></button>
-            </div>
-          </div>
-          <div class="filterbar slim">
-            <div class="pills" id="expPills"></div>
-            <input type="search" id="expQ" placeholder="搜索订单号 / SKU / 原始值（如 RMB、¥、usd 试试）…">
-          </div>
-          <div class="tableWrap exp-wrap" id="explorerWrap"></div>
-          <div class="exp-legend" id="explorerLegend"></div>
-        </div>
-
-        <div class="grid2">
-          <div class="card">
-            <div class="card-h"><h3>运行历史 <span class="hint">latest 6 · 每次触发都记录</span></h3></div>
-            <div id="runHistory"></div>
-          </div>
-          <div class="card">
-            <div class="card-h"><h3>本次运行日志 <span class="hint" id="runStepsMeta"></span></h3></div>
-            <div id="runSteps"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============ 口径 · SQL · 接口 ============ -->
-      <section class="view" data-view="rules">
-        <div class="grid2">
-          <div class="card">
-            <div class="card-h"><h3>核心口径 <span class="hint">面试必背</span></h3></div>
-            <dl class="defs">
-              <div><dt>GMV</dt><dd>Σ 去重后账单成交金额（统一折算 CNY，USD × 7.10）</dd></div>
-              <div><dt>净结算</dt><dd>成交 − 佣金 − 推广费 − 退款</dd></div>
-              <div><dt>商品成本</dt><dd>Σ（成本 + 运费），仅统计 ERP 状态 SETTLED 且平台有结算的订单</dd></div>
-              <div><dt>毛利 / 毛利率</dt><dd>净结算 − 商品成本；毛利率 = 毛利 ÷ 净结算</dd></div>
-              <div><dt>对账一致率</dt><dd>无差异订单数 ÷ 去重后账单订单数（67 / 82 = 81.7%）</dd></div>
-              <div><dt>差异金额(CNY)</dt><dd>原币差额 × 固定汇率（CNY 1.0，USD 7.10）</dd></div>
-              <div><dt>去重</dt><dd>ROW_NUMBER() OVER (PARTITION BY platform, order_no)，rn &gt; 1 记为重复结算</dd></div>
-              <div><dt>幂等</dt><dd>DWS / ADS 只保留最新 run 快照：先清空再写入，重复点「重新抽取」差异不叠加</dd></div>
-            </dl>
-          </div>
-          <div class="card" id="n8nCard">
-            <div class="card-h"><h3>n8n / Webhook 自动化 <span class="hint">n8n/recon_webhook_workflow.json</span></h3></div>
-            <div class="flow">
-              <div class="flow-node"><div class="fn-type">Trigger</div><div class="fn-name">Webhook</div><div class="fn-meta">POST /recon-trigger</div></div>
-              <div class="flow-arrow">→</div>
-              <div class="flow-node"><div class="fn-type">HTTP Request</div><div class="fn-name">触发 ETL 全链路</div><div class="fn-meta">POST /api/webhook/n8n<br>Retry On Fail 3× · 2s</div></div>
-              <div class="flow-arrow">→</div>
-              <div class="flow-node"><div class="fn-type">IF</div><div class="fn-name">有差异？</div><div class="fn-meta">diff_count &gt; 0</div></div>
-              <div class="flow-arrow">→</div>
-              <div class="flow-node"><div class="fn-type">Set</div><div class="fn-name">汇总通知</div><div class="fn-meta">企微 / 飞书 / 邮件</div></div>
-            </div>
-            <pre class="code">POST /api/webhook/n8n
-{ "event": "etl.run", "source": "n8n" }      # 或 "ai.attribute"
-
-→ 200 OK
-{ "ok": true,
-  "run": { "diff_count": 16, "diff_amount_cny": 85930.59, "duration_ms": 18 },
-  "ai":  { "mode": "llm", "model": "deepseek-chat", "latency_ms": 5010 } }</pre>
-            <div class="console" id="n8nLog"></div>
-          </div>
-        </div>
-
-        <div class="card mt" id="sqlCard">
-          <div class="card-h">
-            <h3>核心 SQL <span class="hint">上方 = 后端 ETL 实际执行的语句；点「运行」在 SQLite 现场执行只读校验查询</span></h3>
-          </div>
-          <div class="sqlGrid" id="sqlPanel"><div class="empty">加载中…</div></div>
-        </div>
-
-        <div class="card mt">
-          <div class="card-h"><h3>API 一览 <span class="hint">完整 Swagger 文档见 <a href="/docs" target="_blank" rel="noopener">/docs</a></span></h3></div>
-          <div class="tableWrap">
-            <table class="mini-table api-table">
-              <thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead>
-              <tbody>
-                <tr><td><span class="meth get">GET</span></td><td class="mono">/api/overview</td><td>KPI / 平台指标 / 每日趋势 / 差异分布 / 拒收 / 最近运行 / AI 状态</td></tr>
-                <tr><td><span class="meth get">GET</span></td><td class="mono">/api/diffs?diff_type=&amp;platform=</td><td>差异明细（可按类型、平台过滤）</td></tr>
-                <tr><td><span class="meth get">GET</span></td><td class="mono">/api/order/{order_no}</td><td>订单 360°：差异 + ODS 原始 + 清洗后 + ERP + 银行回款</td></tr>
-                <tr><td><span class="meth post">POST</span></td><td class="mono">/api/diffs/{order_no}/review</td><td>人工确认：open / processing / confirmed / ignored</td></tr>
-                <tr><td><span class="meth post">POST</span></td><td class="mono">/api/etl/run</td><td>手动触发全链路 ETL（抽取→清洗→去重→对账→指标）</td></tr>
-                <tr><td><span class="meth post">POST</span></td><td class="mono">/api/ai/attribute</td><td>大模型差异归因（Pydantic 校验 + 3 次重试 + 规则兜底）</td></tr>
-                <tr><td><span class="meth post">POST</span></td><td class="mono">/api/webhook/n8n</td><td>自动化入口：event=etl.run / ai.attribute</td></tr>
-                <tr><td><span class="meth get">GET</span></td><td class="mono">/api/explorer</td><td>ODS 原始行 / DWD 清洗后 / 拒收行</td></tr>
-                <tr><td><span class="meth get">GET</span></td><td class="mono">/api/sql · POST /api/sql/run</td><td>核心 SQL 面板 + 只读校验查询执行</td></tr>
-                <tr><td><span class="meth get">GET</span></td><td class="mono">/api/diffs/export.csv</td><td>差异明细导出（UTF-8 BOM）</td></tr>
-                <tr><td><span class="meth get">GET</span></td><td class="mono">/api/runs</td><td>ETL 运行历史（含每步耗时 steps）</td></tr>
-                <tr><td><span class="meth get">GET</span></td><td class="mono">/healthz</td><td>健康检查（Render health check）</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <p class="foot">Ecom Recon Demo · 固定随机种子 20261222 可复现 · FastAPI + SQLite + 单页原生 JS/SVG（零 CDN）· 归因：LLM 结构化输出 + Pydantic 校验 + 3 次重试 + 规则兜底</p>
-      </section>
-    </main>
   </div>
-</div>
 
-<div id="drawerMask" class="mask"></div>
-<aside id="drawer" class="drawer" aria-hidden="true"><div class="drawer-panel" id="drawerPanel"></div></aside>
+  <div class="kpis" id="kpis"></div>
 
-<div id="etlModal" class="modal-mask">
-  <div class="modal">
-    <div class="m-title"><i class="spin" style="width:14px;height:14px;border:2px solid #bfdbfe;border-top-color:#2563eb;border-radius:50%;display:inline-block;animation:rot .7s linear infinite"></i><span id="etlModalTitle">ETL 全链路运行中</span></div>
-    <div class="m-sub">extract → clean（窗口函数去重）→ load → reconcile → attribute（规则占位）</div>
-    <div class="m-stages" id="etlStages"></div>
-    <div class="m-sum" id="etlSummary">&nbsp;</div>
-    <div class="m-close"><button class="btn btn-soft btn-sm" id="btnEtlModalClose" style="display:none">关闭</button></div>
+  <div class="grid-2-1 gap">
+    <div class="card">
+      <div class="card-h">
+        <h3>每日趋势 <span class="hint" id="trendHint">CNY · 去重后按日聚合 · 悬浮看单日明细</span></h3>
+        <div class="seg" id="dailySeg">
+          <button class="seg-btn active" data-metric="amount">金额</button>
+          <button class="seg-btn" data-metric="orders">订单量</button>
+        </div>
+      </div>
+      <div class="legend" id="dailyLegend" style="margin-bottom:6px"></div>
+      <div class="chart" id="chartDaily"></div>
+    </div>
+
+    <div class="ai-brief">
+      <div class="ai-brief-head">
+        <span class="ai-orb" id="briefOrb"></span>
+        <b>AI 对账简报</b>
+        <span class="hint" id="briefHint">由本期数据实时生成</span>
+      </div>
+      <div class="ai-brief-body" id="briefBody">
+        <div class="sk" style="height:13px;margin-bottom:9px"></div>
+        <div class="sk" style="height:13px;margin-bottom:9px;width:92%"></div>
+        <div class="sk" style="height:13px;margin-bottom:9px;width:78%"></div>
+        <div class="sk" style="height:13px;width:60%"></div>
+      </div>
+      <div class="ai-brief-foot">
+        <span class="hint" id="briefMeta">基于本期全部订单与差异实时生成</span>
+        <button class="btn btn-soft btn-sm" id="btnBrief">↻ 重新生成</button>
+        <a class="btn btn-grad btn-sm" href="/assistant">问问 AI 助手 →</a>
+      </div>
+    </div>
   </div>
+
+  <div class="grid3 gap">
+    <div class="card">
+      <div class="card-h"><h3>平台表现 <span class="hint">点击进入工作台</span></h3></div>
+      <div class="plat-list" id="platList"></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>店铺排行 <span class="hint">5 家店铺 · 按 GMV</span></h3></div>
+      <div id="storeList"></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>差异类型分布 <span class="hint">按金额 · 点击定位</span></h3></div>
+      <div class="chart" id="chartTypes"></div>
+    </div>
+  </div>
+
+  <div class="grid2 gap">
+    <div class="card">
+      <div class="card-h"><h3>本期重点差异 <span class="hint">金额 Top 4 · 点击进订单详情</span></h3><a class="hint" href="/recon" style="font-size:12px">全部 16 笔 →</a></div>
+      <div id="topDiffs"></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>对账健康度 <span class="hint">本次 run</span></h3></div>
+      <div id="healthPanel"></div>
+    </div>
+  </div>
+
+  <p class="foot">星城影像器材 · Ecom Recon 财务对账中台 · 固定随机种子 20261222 可复现 · 演示数据为模拟生成</p>
 </div>
-
-<div id="tourCard" class="tour-card"></div>
-<div id="tip" class="tip"></div>
-<div id="toasts"></div>
-
-<script src="/static/app.js"></script>
+<script src="/static/base.js"></script>
+<script src="/static/dashboard.js"></script>
 </body>
 </html>

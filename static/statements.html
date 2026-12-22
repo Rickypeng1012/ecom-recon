@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>结算单 · 星城影像 Ecom Recon</title>
+<link rel="stylesheet" href="/static/base.css">
+</head>
+<body>
+<header id="topnav"></header>
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h1>平台结算单</h1>
+      <p>按「平台 × 店铺 × 半月结算周期」出具 · 应结净额 / 已回款 / 未回款 / 差异 · 点击任意行查看该店铺差异</p>
+    </div>
+    <div class="page-actions">
+      <div class="seg" id="segHalf">
+        <button class="seg-btn active" data-half="">全部周期</button>
+        <button class="seg-btn" data-half="H1">上半月 12-01 ~ 12-15</button>
+        <button class="seg-btn" data-half="H2">下半月 12-16 ~ 12-31</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="kpis" id="stmtKpis" style="grid-template-columns:repeat(4,minmax(0,1fr))"></div>
+
+  <div class="card gap" style="margin-top:14px">
+    <div class="card-h">
+      <h3>结算单明细 <span class="hint" id="stmtMeta">—</span></h3>
+      <span class="hint">金额统一折算 CNY（USD × 7.10）</span>
+    </div>
+    <div class="tableWrap">
+      <table class="data" style="min-width:1080px">
+        <thead>
+          <tr>
+            <th>结算单号</th><th>平台 / 店铺</th><th>结算周期</th><th class="num">订单数</th>
+            <th class="num">GMV</th><th class="num">应结净额</th><th class="num">已回款</th><th class="num">未回款</th>
+            <th>差异</th><th>状态</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="stmtBody"><tr><td colspan="11" class="empty">加载中…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="table-foot">
+      <span id="stmtSummary"></span>
+      <span class="hint">状态规则：未回款 &gt; 0 → 待回款；有差异但已平 → 有差异；否则已结清</span>
+    </div>
+  </div>
+
+  <p class="foot">星城影像器材 · Ecom Recon 财务对账中台 · 结算单</p>
+</div>
+<script src="/static/base.js"></script>
+<script src="/static/statements.js"></script>
+</body>
+</html>

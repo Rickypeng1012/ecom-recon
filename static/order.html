@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>订单详情 · 星城影像 Ecom Recon</title>
+<link rel="stylesheet" href="/static/base.css">
+</head>
+<body>
+<header id="topnav"></header>
+<div class="page">
+  <div class="crumb"><a href="/recon">对账工作台</a><span>/</span><span id="crumbOrder" class="mono">—</span><span class="chip chip-gray" style="margin-left:4px">订单 360°</span></div>
+
+  <div class="order-head">
+    <div>
+      <h1 class="order-title" id="orderNo">—</h1>
+      <div class="order-sub" id="orderSub"><span class="sk" style="width:260px;display:inline-block"></span></div>
+    </div>
+    <div class="order-actions">
+      <button class="btn btn-soft btn-sm" id="btnRerunAi">✦ 重跑 AI 归因</button>
+      <a class="btn btn-soft btn-sm" href="/recon">← 返回工作台</a>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+      <div class="card">
+        <div class="card-h"><h3>金额对账 <span class="hint">平台账单 × ERP 订单 × 银行回款</span></h3></div>
+        <div id="amtBody"><div class="sk" style="height:80px"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>全链路追踪 <span class="hint">ODS 原始行 → DWD 清洗后 → ERP / 银行 → ADS 结论</span></h3></div>
+        <div class="trace" id="traceBody"><div class="sk" style="height:120px"></div></div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+      <div class="card">
+        <div class="card-h"><h3>AI 归因 <span class="hint" id="aiHint"></span></h3></div>
+        <div id="aiBody"><div class="sk" style="height:140px"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>人工确认 <span class="hint">AI 给建议，人做决定</span></h3></div>
+        <div class="rev-actions" id="revActions"></div>
+        <div class="rev-note" id="revNote"></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">星城影像器材 · Ecom Recon 财务对账中台 · 订单 360° 详情页</p>
+</div>
+<script src="/static/base.js"></script>
+<script src="/static/order.js"></script>
+</body>
+</html>

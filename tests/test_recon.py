@@ -226,3 +226,52 @@ def test_order_review_explorer_and_sql_run(tmp_path, monkeypatch):
         # 导出含处理状态列
         csv_text = client.get("/api/diffs/export.csv").text
         assert "处理状态" in csv_text and "已确认" in csv_text and "已忽略" in csv_text
+
+
+def test_v3_pages_statements_and_assistant(tmp_path, monkeypatch):
+    _bootstrap(tmp_path, monkeypatch)
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    with TestClient(app) as client:
+        # 多页路由
+        for path in ("/", "/recon", "/statements", "/data", "/assistant", "/orders/TM-1003"):
+            r = client.get(path)
+            assert r.status_code == 200 and "text/html" in r.headers["content-type"], path
+
+        # 店铺维度 + 环比
+        ov = client.get("/api/overview").json()
+        assert len(ov["stores"]) == 5
+        assert sum(s["orders"] for s in ov["stores"]) == 82
+        assert ov["stores"][0]["gmv"] >= ov["stores"][-1]["gmv"]
+        assert ov["kpi"]["gmv_wow"] is not None and ov["promo_date"] == "2026-12-12"
+        assert all(d["store"] for d in client.get("/api/diffs").json()["items"])
+        assert client.get("/api/diffs", params={"store": ov["stores"][0]["store"]}).json()["count"] == ov["stores"][0]["diff_count"]
+
+        # 结算单：2 周期 × 5 店铺 = 10 张，应结 = 已回款 + 未回款
+        st = client.get("/api/statements").json()
+        assert len(st["rows"]) == 10
+        assert st["summary"]["statements"] == 10 and st["summary"]["store_count"] == 5
+        for r in st["rows"]:
+            assert abs(r["net_cny"] - (r["received_cny"] + r["unpaid_cny"])) < 0.02
+            assert r["status"] in ("已结清", "有差异", "待回款")
+        assert abs(sum(r["net_cny"] for r in st["rows"]) - ov["kpi"]["net_settlement"]) < 0.02
+        # 结算单差异合计 = 总差异 - ERP_ONLY（不在平台账单侧）
+        erp_only = sum(d["diff_amount_cny"] for d in client.get("/api/diffs").json()["items"] if d["diff_type"] == "ERP_ONLY")
+        assert abs(st["summary"]["diff_cny"] - (ov["kpi"]["diff_amount_cny"] - erp_only)) < 0.05
+
+        # AI 助手：无 Key 时规则应答同样以 SSE 流式返回
+        with client.stream("POST", "/api/assistant/chat", json={"messages": [{"role": "user", "content": "哪个平台差异金额最大？"}]}) as resp:
+            assert resp.status_code == 200 and "text/event-stream" in resp.headers["content-type"]
+            text, mode = "", None
+            for line in resp.iter_lines():
+                if not line.startswith("data:"):
+                    continue
+                import json as _json
+                j = _json.loads(line[5:])
+                if j.get("delta"):
+                    text += j["delta"]
+                if j.get("done"):
+                    mode = j.get("mode")
+        assert mode == "rule" and "天猫" in text and "¥" in text and "差异" in text
+        assert client.post("/api/assistant/chat", json={"messages": []}).status_code == 422

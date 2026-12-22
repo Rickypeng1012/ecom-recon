@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 对账助手 · 星城影像 Ecom Recon</title>
+<link rel="stylesheet" href="/static/base.css">
+</head>
+<body>
+<header id="topnav"></header>
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h1>AI 对账助手</h1>
+      <p>基于本期 3 平台 5 家店铺的真实对账数据回答 · 多轮追问 · 回答里的订单号可直接点开</p>
+    </div>
+    <div class="page-actions">
+      <button class="btn btn-soft" id="btnClear">清空会话</button>
+    </div>
+  </div>
+
+  <div class="chat-layout">
+    <div class="chat-card">
+      <div class="chat-top">
+        <div class="ct-title"><span class="ai-orb" id="chatOrb" style="width:28px;height:28px;border-radius:9px"></span>星城财务 Copilot <span class="ct-sub" id="chatMode"></span></div>
+        <div class="ct-actions"><span class="hint">回答由 AI 基于右侧「数据上下文」实时生成</span></div>
+      </div>
+      <div class="chat-scroll" id="chatScroll"></div>
+      <div class="chat-input">
+        <textarea id="chatInput" rows="1" placeholder="问点什么，例如：哪个平台差异最大？TM-1008 为什么还在结算？（Enter 发送，Shift+Enter 换行）"></textarea>
+        <button class="send" id="btnSend" title="发送">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="ctx-panel">
+      <div class="card">
+        <div class="card-h"><h3>AI 能看到的数据 <span class="hint">实时上下文</span></h3></div>
+        <div id="ctxKv"><div class="sk" style="height:120px"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>模型与护栏</h3></div>
+        <div class="ctx-kv"><span>模型</span><b id="ctxModel">—</b></div>
+        <div class="ctx-kv"><span>数据来源</span><b>本期 ETL 快照</b></div>
+        <div class="ctx-kv"><span>无 Key 兜底</span><b>规则应答（同流式）</b></div>
+        <div class="ctx-kv"><span>输出方式</span><b>SSE 流式</b></div>
+        <p class="hint" style="margin:8px 0 0;line-height:1.7">只依据本期数据回答、不编造数字。上下文包含 KPI、平台 / 店铺表现、结算单、16 笔差异明细；问到具体订单号时还会自动附带该订单的 360 信息。</p>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>可以这样问</h3></div>
+        <div id="sideSuggest" style="display:flex;flex-direction:column;gap:7px"></div>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">星城影像器材 · Ecom Recon 财务对账中台 · AI 对账助手</p>
+</div>
+<script src="/static/base.js"></script>
+<script src="/static/assistant.js"></script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数据管道 · 星城影像 Ecom Recon</title>
+<link rel="stylesheet" href="/static/base.css">
+</head>
+<body>
+<header id="topnav"></header>
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h1>数据管道</h1>
+      <p>五步 ETL 流水线 · ODS 原始 vs DWD 清洗后 vs 拒收 · 运行历史 · 核心 SQL 现场执行 · n8n 自动化</p>
+    </div>
+    <div class="page-actions">
+      <button class="btn btn-soft" id="btnRerunAi">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 2.5l1.9 5.1L18 9.5l-5.1 1.9L11 16.5l-1.9-5.1L4 9.5l5.1-1.9z"/><path d="M18.5 14l.85 2.25L21.6 17.1l-2.25.85L18.5 20.2l-.85-2.25-2.25-.85 2.25-.85z"/></svg><span>重跑 AI 归因</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <h3>ETL 流水线 <span class="hint">最近一次运行 · 每步行数与耗时</span></h3>
+      <span class="hint" id="pipelineMeta"></span>
+    </div>
+    <div class="pipeline" id="pipeline"></div>
+  </div>
+
+  <div class="card gap">
+    <div class="card-h">
+      <h3>数据浏览 <span class="hint">同一份数据的「清洗前 vs 清洗后 vs 拒收」——橙色即被清洗规则识别出的脏格式</span></h3>
+      <div class="seg" id="explorerSeg">
+        <button class="seg-btn active" data-tab="raw">ODS 原始 <b id="cntRaw">–</b></button>
+        <button class="seg-btn" data-tab="clean">DWD 清洗后 <b id="cntClean">–</b></button>
+        <button class="seg-btn" data-tab="rejects">拒收 <b id="cntRej">–</b></button>
+      </div>
+    </div>
+    <div class="filterbar" style="margin-bottom:10px">
+      <div class="pills" id="expPills"></div>
+      <input type="search" id="expQ" placeholder="搜索订单号 / SKU / 原始值（试试 RMB、¥、usd）…" style="flex:1;min-width:200px;max-width:360px">
+    </div>
+    <div class="tableWrap exp-wrap" id="explorerWrap"></div>
+    <div class="exp-legend" id="explorerLegend"></div>
+  </div>
+
+  <div class="grid2 gap">
+    <div class="card">
+      <div class="card-h"><h3>运行历史 <span class="hint">每次触发都记录 · latest 6</span></h3></div>
+      <div id="runHistory"></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>本次运行日志 <span class="hint" id="runStepsMeta"></span></h3></div>
+      <div id="runSteps"></div>
+    </div>
+  </div>
+
+  <div class="card gap">
+    <div class="card-h">
+      <h3>核心 SQL <span class="hint">上方 = 后端 ETL 实际执行的语句；点「▶ 运行」在 SQLite 现场执行只读校验查询</span></h3>
+    </div>
+    <div class="sqlGrid" id="sqlPanel"><div class="empty">加载中…</div></div>
+  </div>
+
+  <details class="collapse gap">
+    <summary>工程细节：口径定义 · n8n 工作流 · API 一览</summary>
+    <div class="collapse-body">
+      <div class="grid2">
+        <div>
+          <div class="card-h" style="margin-bottom:10px"><h3>核心口径 <span class="hint">面试必背</span></h3></div>
+          <dl class="defs">
+            <div><dt>GMV</dt><dd>Σ 去重后账单成交金额（统一折算 CNY，USD × 7.10）</dd></div>
+            <div><dt>净结算</dt><dd>成交 − 佣金 − 推广费 − 退款</dd></div>
+            <div><dt>商品成本</dt><dd>Σ（成本 + 运费），仅统计 ERP 状态 SETTLED 且平台有结算的订单</dd></div>
+            <div><dt>毛利 / 毛利率</dt><dd>净结算 − 商品成本；毛利率 = 毛利 ÷ 净结算</dd></div>
+            <div><dt>对账一致率</dt><dd>无差异订单数 ÷ 去重后账单订单数（67 / 82 = 81.7%）</dd></div>
+            <div><dt>差异金额(CNY)</dt><dd>原币差额 × 固定汇率（CNY 1.0，USD 7.10）</dd></div>
+            <div><dt>去重</dt><dd>ROW_NUMBER() OVER (PARTITION BY platform, order_no)，rn &gt; 1 记为重复结算</dd></div>
+            <div><dt>结算单</dt><dd>平台 × 店铺 × 半月周期：应结 = Σ 净结算；未回款 = 应结 − 已回款</dd></div>
+            <div><dt>幂等</dt><dd>DWS / ADS 只保留最新 run 快照：先清空再写入，重复点「重新抽取」差异不叠加</dd></div>
+          </dl>
+        </div>
+        <div>
+          <div class="card-h" style="margin-bottom:10px"><h3>n8n / Webhook 自动化 <span class="hint">n8n/recon_webhook_workflow.json</span></h3></div>
+          <div class="flow">
+            <div class="flow-node"><div class="fn-type">Trigger</div><div class="fn-name">Webhook</div><div class="fn-meta">POST /recon-trigger</div></div>
+            <div class="flow-arrow">→</div>
+            <div class="flow-node"><div class="fn-type">HTTP Request</div><div class="fn-name">触发 ETL 全链路</div><div class="fn-meta">POST /api/webhook/n8n<br>Retry On Fail 3× · 2s</div></div>
+            <div class="flow-arrow">→</div>
+            <div class="flow-node"><div class="fn-type">IF</div><div class="fn-name">有差异？</div><div class="fn-meta">diff_count &gt; 0</div></div>
+            <div class="flow-arrow">→</div>
+            <div class="flow-node"><div class="fn-type">Set</div><div class="fn-name">汇总通知</div><div class="fn-meta">企微 / 飞书 / 邮件</div></div>
+          </div>
+          <pre class="code">POST /api/webhook/n8n
+{ "event": "etl.run", "source": "n8n" }      # 或 "ai.attribute"
+
+→ 200 OK
+{ "ok": true,
+  "run": { "diff_count": 16, "diff_amount_cny": 77222.38, "duration_ms": 18 },
+  "ai":  { "mode": "llm", "model": "deepseek-chat", "latency_ms": 5010 } }</pre>
+          <div style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-soft btn-sm" id="btnHook">⚡ 模拟 n8n Webhook 触发</button>
+            <span class="hint">走的是同一个 /api/webhook/n8n 入口，下方控制台回放每一步</span>
+          </div>
+          <div class="console" id="n8nLog"></div>
+        </div>
+      </div>
+
+      <div class="card-h" style="margin:18px 0 10px"><h3>API 一览 <span class="hint">完整 Swagger 见 <a href="/docs" target="_blank" rel="noopener">/docs</a></span></h3></div>
+      <div class="tableWrap">
+        <table class="mini-table">
+          <thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><span class="chip chip-ok">GET</span></td><td class="mono">/api/overview</td><td>KPI / 平台 / 店铺 / 趋势 / 差异分布 / 拒收 / 环比 / AI 状态</td></tr>
+            <tr><td><span class="chip chip-ok">GET</span></td><td class="mono">/api/diffs?diff_type=&amp;platform=&amp;store=</td><td>差异明细（按类型 / 平台 / 店铺过滤）</td></tr>
+            <tr><td><span class="chip chip-ok">GET</span></td><td class="mono">/api/order/{order_no}</td><td>订单 360°：差异 + ODS 原始 + 清洗后 + ERP + 银行回款</td></tr>
+            <tr><td><span class="chip chip-blue">POST</span></td><td class="mono">/api/diffs/{order_no}/review</td><td>人工确认：open / processing / confirmed / ignored</td></tr>
+            <tr><td><span class="chip chip-ok">GET</span></td><td class="mono">/api/statements</td><td>结算单：平台 × 店铺 × 半月周期，应结 / 已回款 / 未回款 / 差异 / 状态</td></tr>
+            <tr><td><span class="chip chip-blue">POST</span></td><td class="mono">/api/etl/run</td><td>手动触发全链路 ETL</td></tr>
+            <tr><td><span class="chip chip-blue">POST</span></td><td class="mono">/api/ai/attribute</td><td>大模型差异归因（Pydantic 校验 + 3 次重试 + 规则兜底）</td></tr>
+            <tr><td><span class="chip chip-blue">POST</span></td><td class="mono">/api/assistant/chat</td><td>AI 对账助手：基于本期数据的流式对话（SSE）</td></tr>
+            <tr><td><span class="chip chip-blue">POST</span></td><td class="mono">/api/webhook/n8n</td><td>自动化入口：event=etl.run / ai.attribute</td></tr>
+            <tr><td><span class="chip chip-ok">GET</span></td><td class="mono">/api/explorer</td><td>ODS 原始行 / DWD 清洗后 / 拒收行</td></tr>
+            <tr><td><span class="chip chip-ok">GET</span></td><td class="mono">/api/sql · POST /api/sql/run</td><td>核心 SQL + 只读校验查询现场执行</td></tr>
+            <tr><td><span class="chip chip-ok">GET</span></td><td class="mono">/api/diffs/export.csv</td><td>差异明细导出（UTF-8 BOM）</td></tr>
+            <tr><td><span class="chip chip-ok">GET</span></td><td class="mono">/healthz</td><td>健康检查（Render health check）</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </details>
+
+  <p class="foot">星城影像器材 · Ecom Recon 财务对账中台 · 数据管道</p>
+</div>
+<script src="/static/base.js"></script>
+<script src="/static/data.js"></script>
+</body>
+</html>
