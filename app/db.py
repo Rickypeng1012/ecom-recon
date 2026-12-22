@@ -176,7 +176,10 @@ CREATE TABLE IF NOT EXISTS recon_diffs (
     ai_action TEXT,
     ai_confidence REAL,
     ai_need_human INTEGER,
-    ai_mode TEXT
+    ai_mode TEXT,
+    review_status TEXT DEFAULT 'open',
+    review_note TEXT,
+    reviewed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_diffs_run ON recon_diffs(run_id, diff_type);
 
@@ -197,11 +200,24 @@ CREATE TABLE IF NOT EXISTS ai_runs (
 """
 
 
+def _migrate(conn: sqlite3.Connection) -> None:
+    """轻量迁移：老库补人工确认字段（review_status / review_note / reviewed_at）。"""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(recon_diffs)")}
+    for col, ddl in (
+        ("review_status", "TEXT DEFAULT 'open'"),
+        ("review_note", "TEXT"),
+        ("reviewed_at", "TEXT"),
+    ):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE recon_diffs ADD COLUMN {col} {ddl}")
+
+
 def init_db() -> None:
     conn = get_conn()
     try:
         conn.execute("PRAGMA journal_mode=WAL")
         conn.executescript(SCHEMA)
+        _migrate(conn)
         conn.commit()
     finally:
         conn.close()

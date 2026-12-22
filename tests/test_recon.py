@@ -175,3 +175,54 @@ def test_api_endpoints(tmp_path, monkeypatch):
 
         runs = client.get("/api/runs").json()
         assert runs["count"] >= 1 and len(runs["items"][0]["steps"]) == 5
+
+
+def test_order_review_explorer_and_sql_run(tmp_path, monkeypatch):
+    _bootstrap(tmp_path, monkeypatch)
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    with TestClient(app) as client:
+        # 订单 360°：重复结算单有 2 行原始 + 2 行清洗（rn=1/2）
+        od = client.get("/api/order/TM-1003").json()
+        assert od["diff"]["diff_type"] == "DUPLICATE_SETTLEMENT"
+        assert len(od["raw"]) == 2 and len(od["clean"]) == 2
+        assert od["clean"][0]["dup_rank"] == 1 and od["clean"][1]["dup_rank"] == 2
+        assert od["erp"]["order_status"] == "SETTLED" and len(od["banks"]) == 1
+
+        # 漏单：ERP 为空；ERP_ONLY：账单侧为空
+        od2 = client.get("/api/order/AM-3005").json()
+        assert od2["erp"] is None and len(od2["raw"]) == 1 and len(od2["banks"]) == 1
+        od3 = client.get("/api/order/TM-9001").json()
+        assert od3["diff"]["diff_type"] == "ERP_ONLY" and od3["raw"] == [] and od3["clean"] == [] and od3["erp"] is not None
+        assert client.get("/api/order/NOPE-1").status_code == 404
+
+        # 数据浏览：ODS 保留脏格式，DWD 已归一
+        ex = client.get("/api/explorer").json()
+        assert ex["counts"] == {"raw": 87, "clean": 85, "rejects": 2, "dup": 3}
+        assert any("¥" in (r["gross_amount"] or "") for r in ex["raw"])
+        assert all("¥" not in str(r["gross_amount"]) and "¥" not in str(r["commission"]) for r in ex["clean"])
+        assert any((r["currency"] or "").lower() == "rmb" or (r["currency"] or "") == "usd" for r in ex["raw"])
+        assert all(r["currency"] in ("CNY", "USD") for r in ex["clean"])
+
+        # 人工确认闭环
+        r = client.post("/api/diffs/TM-1003/review", json={"status": "confirmed", "note": "已向平台申请冲回"})
+        assert r.json()["item"]["review_status"] == "confirmed"
+        r = client.post("/api/diffs/DY-2007/review", json={"status": "ignored"})
+        assert r.json()["item"]["review_status"] == "ignored"
+        ov = client.get("/api/overview").json()
+        assert ov["kpi"]["review_confirmed"] == 1 and ov["kpi"]["review_ignored"] == 1
+        assert ov["kpi"]["review_open"] == 14 and ov["kpi"]["need_human"] >= 1
+        assert client.post("/api/diffs/NOPE/review", json={"status": "confirmed"}).status_code == 404
+        assert client.post("/api/diffs/TM-1003/review", json={"status": "bogus"}).status_code == 422
+
+        # SQL 现场执行（白名单只读查询）
+        for key, n in (("dedupe", 3), ("erp_only", 1), ("metrics", 3), ("reconcile", 15)):
+            res = client.post("/api/sql/run", json={"id": key}).json()
+            assert res["row_count"] == n, (key, res["row_count"])
+            assert res["columns"] and res["elapsed_ms"] >= 0
+        assert client.post("/api/sql/run", json={"id": "drop table"}).status_code == 400
+
+        # 导出含处理状态列
+        csv_text = client.get("/api/diffs/export.csv").text
+        assert "处理状态" in csv_text and "已确认" in csv_text and "已忽略" in csv_text

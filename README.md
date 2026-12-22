@@ -65,20 +65,24 @@
 ## 技术架构
 
 ```
-浏览器（static/index.html：原生 JS + 手写 SVG 图表，零 CDN，断网可演示）
+浏览器（static/：index.html + app.css + app.js 原生 JS + 手写 SVG 图表，零 CDN，断网可演示）
         │ fetch JSON
         ▼
 FastAPI（app/main.py）
-  GET  /                     看板页面
+  GET  /                     看板页面（侧边导航四视图）
   GET  /healthz              健康检查（Render health check）
-  GET  /api/overview         KPI / 平台指标 / 每日趋势 / 差异分布 / 拒收明细 / 最近运行 / AI 状态
+  GET  /api/overview         KPI / 平台指标 / 每日趋势 / 差异分布 / 拒收明细 / 最近运行 / AI 状态 / 人工确认计数
   GET  /api/diffs            差异明细（?diff_type=…&platform=… 过滤）
+  GET  /api/order/{order_no} 订单 360°：差异 + ODS 原始行 + DWD 清洗行 + ERP + 银行回款
+  POST /api/diffs/{order_no}/review  人工确认：open / processing / confirmed / ignored
+  GET  /api/explorer         ODS 原始行 / DWD 清洗后 / 拒收行（清洗前后对比）
   GET  /api/runs             ETL 运行历史（含每步耗时 steps）
   POST /api/etl/run          手动触发全链路（<50ms，规则归因占位）
   POST /api/ai/attribute     大模型归因（Pydantic 校验 + 3 次重试 + 规则兜底）
   POST /api/webhook/n8n      自动化入口：event=etl.run / ai.attribute
+  GET  /api/sql              核心 SQL 面板（sql=实际执行语句，audit_sql=只读校验查询）
+  POST /api/sql/run          现场执行只读校验查询（白名单 4 条 SELECT）
   GET  /api/diffs/export.csv 差异明细导出（UTF-8 BOM）
-  GET  /api/sql              页面展示的核心 SQL（即实际执行的语句）
   GET  /docs                 FastAPI 自动 Swagger
         │
         ├── app/etl.py    extract → clean（Decimal/校验/窗口函数去重）→ load → reconcile → 指标
@@ -86,6 +90,16 @@ FastAPI（app/main.py）
         ├── app/seed.py   模拟数据生成（固定种子 + 16 个埋点 + 2 行脏数据）
         └── app/db.py     SQLite 建表与查询（WAL，支持 RECON_DATA_DIR 覆盖）
 ```
+
+## 看板交互（面试时可以点的地方）
+
+- **四个视图**（左侧导航）：`总览` / `差异工作台` / `ETL 与数据质量` / `口径 · SQL · 接口`；支持深链 `#/diffs/TM-1003` 直接打开某条差异、`#/overview?tour=1` 自动进入导览。
+- **演示导览**：左下角「开始演示导览」→ 10 步剧本，自动切视图、高亮区域、第 5 步自动打开 TM-1003 抽屉；`Esc` 退出。照着点就能讲满 5–10 分钟。
+- **总览**：6 张 KPI 卡可点击跳转；每日趋势可切「金额 / 订单量」并悬浮看单日明细；平台柱状图、差异类型条点击即联动筛选；健康度环形图（一致率 + 需人工 + 已确认/已忽略 + AI 引擎状态）；本期重点差异 Top3 点击下钻。
+- **差异工作台**：类型 chips（带笔数）、平台、仅需人工、处理状态、搜索、4 种排序；**点击任意行 → 订单 360° 抽屉**：金额对账 → AI 归因（类别/根因/置信度条/建议动作/模型来源）→ 全链路追踪（ODS 原始行 → DWD 清洗行 rn=1/2 → ERP & 银行回款 → ADS 结论）→ 人工确认（确认 / 处理中 / 忽略 / 重置，写入 `recon_diffs.review_status`）。
+- **ETL 与数据质量**：五段流水线卡片；点「重新抽取 & 核算」弹出流水线动画（逐段打勾 + 行数耗时）随后自动升级大模型归因；数据浏览三 tab（ODS 原始 87 行 / DWD 清洗后 85 行 / 拒收 2 行）——橙色 = 被清洗规则识别的脏格式（`¥`、千分位、大小写/空格、币种别名），黄色行 = 重复结算 rn=2，支持搜索（试试 `RMB`、`¥`、`usd`）。
+- **口径 · SQL · 接口**：4 张 SQL 卡，「▶ 运行」在 SQLite 现场执行只读校验查询并展示结果表（3 / 15 / 1 / 3 行）；n8n 工作流图 + 请求示例 + 控制台回放（点「模拟 n8n Webhook」看每一步 200 OK → ai.attribute → IF → 通知）；API 一览。
+- **AI 归因**：右上「AI 归因」或 ETL 后自动触发（约 3–6 秒），状态徽章实时显示「大模型 deepseek-chat · 16/16 条」或「规则引擎」。
 
 **设计要点（面试可讲）**
 
@@ -131,15 +145,15 @@ pytest -q
 `n8n/recon_webhook_workflow.json`：`Webhook(POST recon-trigger)` → `HTTP Request POST {{$env.RECON_BASE_URL}}/api/webhook/n8n ({"event":"etl.run","source":"n8n"})`（开 Retry On Fail：3 次 / 间隔 2s）→ `IF diff_count > 0` → `Set 汇总通知内容`（可接企微/飞书/邮件）。
 页面上的「模拟 n8n Webhook 触发」按钮就是同一个入口。
 
-## 演示剧本（5 分钟）
+## 演示剧本（5 分钟 · 也可以直接点左下角「开始演示导览」自动走 10 步）
 
 | 时间 | 动作 | 话术要点 |
 |---|---|---|
-| 0:00–0:30 | 打开链接，指架构 | 四层数据 ODS→DWD→DWS→ADS，FastAPI 单服务 + SQLite，Docker 部署在 Render |
-| 0:30–1:30 | 点「重新抽取 & 核算」 | 日志：抽取 87 行 → 清洗 85 行 / 拒收 2 行 / 重复 3 行 → 三方对账 **16 笔差异 / ¥85,930.59**，ETL 全程几十毫秒；随后 AI 归因自动升级（约 3–6 秒） |
-| 1:30–2:30 | 看 KPI + 图表 | GMV ¥463,759.10、净结算 ¥423,185.02、毛利 ¥93,037.85（22.0%）、一致率 81.7%（67/82）；口径：净结算 = 成交 − 佣金 − 推广 − 退款，毛利 = 净结算 − 成本 − 运费 |
-| 2:30–4:00 | 差异表挑 3 条讲 | ① TM-1003 重复结算（`ROW_NUMBER` rn>1，多结 ¥854.05）② AM-3005 平台已结/ERP 无单（反连接）③ TM-1025 成交额与 ERP 差 ¥20.00（改价未同步）；每条都有 AI 归因 + 置信度 + 是否需人工 |
-| 4:00–4:40 | 点「模拟 n8n Webhook」/ 打开 `/docs` / 导出 CSV | 「自动化平台通过 Webhook 调这个接口就能触发全链路，带 3 次重试；`/docs` 是自动生成的接口文档」 |
+| 0:00–0:30 | 打开链接，指架构 | 四层数据 ODS→DWD→DWS→ADS，FastAPI 单服务 + SQLite，Docker 部署在 Render；左侧四个视图 = 总览 / 差异工作台 / ETL 与数据质量 / 口径·SQL·接口 |
+| 0:30–1:30 | 点「重新抽取 & 核算」 | 流水线动画：抽取 87 行 → 清洗 85 行 / 拒收 2 行 / 重复 3 行 → 三方对账 **16 笔差异 / ¥85,930.59**，ETL 全程几十毫秒；随后 AI 归因自动升级（约 3–6 秒） |
+| 1:30–2:30 | 看 KPI + 图表 | GMV ¥463,759.10、净结算 ¥423,185.02、毛利 ¥93,037.85（22.0%）、一致率 81.7%（67/82）；口径：净结算 = 成交 − 佣金 − 推广 − 退款，毛利 = 净结算 − 成本 − 运费；点平台柱子/差异类型条会联动筛选 |
+| 2:30–4:00 | 差异表挑 3 条讲，点行看 360° 抽屉 | ① TM-1003 重复结算（`ROW_NUMBER` rn>1，多结 ¥854.05）② AM-3005 平台已结/ERP 无单（反连接）③ TM-1025 成交额与 ERP 差 ¥20.00（改价未同步）；抽屉里从 ODS 原始行（¥ 千分位）→ DWD rn=1/2 → ERP/回款 → AI 归因 → 人工确认一条链讲完 |
+| 4:00–4:40 | 切「ETL 与数据质量」→ 数据浏览；再切「口径·SQL·接口」点 SQL「运行」、点「模拟 n8n Webhook」 | 原始 vs 清洗后逐行对比（橙色脏格式 / 黄色重复行）；SQL 现场执行出结果表；n8n 控制台回放 200 OK → ai.attribute → IF → 通知；`/docs` 是自动生成的接口文档 |
 | 4:40–5:00 | 收尾 | 真实落地把 seed 换成平台账单文件/API，SQLite 换 PostgreSQL/ClickHouse，调度用 Airflow/DolphinScheduler 或 n8n，模型接口不变 |
 
 ## 目录结构
@@ -152,9 +166,9 @@ ecom-recon-demo/
 │   ├── ai.py              # LLM 归因 + Pydantic + 重试 + 规则兜底 + 审计
 │   ├── seed.py            # 模拟数据生成（脏数据 + 16 个埋点）
 │   └── db.py              # SQLite 建表/连接
-├── static/index.html      # 单页看板（内联 CSS/JS + 手写 SVG 图表）
+├── static/                # 单页看板：index.html + app.css + app.js（原生 JS + 手写 SVG，零 CDN）
 ├── n8n/recon_webhook_workflow.json
-├── tests/test_recon.py    # 16 笔差异 / 类型分布 / 幂等重跑 / 一致率 / API
+├── tests/test_recon.py    # 16 笔差异 / 类型分布 / 幂等重跑 / 一致率 / 订单360 / 人工确认 / SQL 实跑 / API
 ├── .github/workflows/ci.yml
 ├── requirements.txt
 ├── Dockerfile

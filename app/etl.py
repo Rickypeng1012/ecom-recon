@@ -188,12 +188,54 @@ GROUP BY statement_date, platform
 ORDER BY statement_date, platform;
 """
 
+SQL_AUDIT_DEDUPE = """
+-- 只读校验：重复结算明细（同一 platform + order_no 出现多行）
+SELECT platform, order_no, COUNT(*) AS lines,
+       ROUND(SUM(net_settlement), 2) AS settled_total,
+       ROUND(SUM(CASE WHEN dup_rank > 1 THEN net_settlement ELSE 0 END), 2) AS duplicate_extra
+FROM clean_statements
+WHERE run_id = :run_id
+GROUP BY platform, order_no
+HAVING COUNT(*) > 1
+ORDER BY duplicate_extra DESC;
+"""
+
+# 页面 SQL 面板：sql = 后端 ETL 实际执行的语句；audit_sql = 点「运行」时现场执行的只读校验查询
 SQL_SNIPPETS = [
-    {"title": "去重：ROW_NUMBER 窗口函数标记重复结算", "sql": SQL_DEDUPE.strip()},
-    {"title": "三方对账：CASE 判定差异类型（重复 / 退款 / 漏单 / 金额 / 回款）", "sql": SQL_RECONCILE.strip()},
-    {"title": "反连接：ERP 有单、平台账单无结算（LEFT JOIN … IS NULL）", "sql": SQL_ERP_ONLY.strip()},
-    {"title": "指标汇总：GMV / 净结算 / 毛利 / 差异 / 一致率", "sql": SQL_PLATFORM_METRICS.strip()},
+    {"id": "dedupe", "title": "① 去重：ROW_NUMBER 窗口函数标记重复结算", "sql": SQL_DEDUPE.strip(),
+     "audit_sql": SQL_AUDIT_DEDUPE.strip(), "audit_title": "重复结算明细（3 组多行，多结金额 = 第 2 行起的净结算）"},
+    {"id": "reconcile", "title": "② 三方对账：CASE 判定差异类型（重复 / 退款 / 漏单 / 金额 / 回款）", "sql": SQL_RECONCILE.strip(),
+     "audit_sql": SQL_RECONCILE.strip(), "audit_title": "平台侧差异分类结果（命中 diff_type 即差异，共 15 行）"},
+    {"id": "erp_only", "title": "③ 反连接：ERP 有单、平台账单无结算（LEFT JOIN … IS NULL）", "sql": SQL_ERP_ONLY.strip(),
+     "audit_sql": SQL_ERP_ONLY.strip(), "audit_title": "ERP 有单 · 平台无结算（漏单）"},
+    {"id": "metrics", "title": "④ 指标汇总：GMV / 净结算 / 毛利 / 差异 / 一致率", "sql": SQL_PLATFORM_METRICS.strip(),
+     "audit_sql": SQL_PLATFORM_METRICS.strip(), "audit_title": "平台指标（CNY）"},
 ]
+SQL_AUDIT = {s["id"]: {"title": s["audit_title"], "sql": s["audit_sql"]} for s in SQL_SNIPPETS}
+
+
+def _jsonable(v):
+    if isinstance(v, float):
+        return round(v, 4)
+    return v
+
+
+def run_sql_audit(key: str, run_id: str) -> dict:
+    """在 SQLite 里现场执行只读校验查询并返回结果表。"""
+    item = SQL_AUDIT.get(key)
+    if item is None:
+        raise KeyError(key)
+    conn = db.get_conn()
+    try:
+        t0 = time.perf_counter()
+        cur = conn.execute(item["sql"], {"run_id": run_id})
+        columns = [c[0] for c in cur.description]
+        rows = [[_jsonable(v) for v in r] for r in cur.fetchall()]
+        elapsed_ms = int((time.perf_counter() - t0) * 1000)
+    finally:
+        conn.close()
+    return {"id": key, "title": item["title"], "columns": columns, "rows": rows,
+            "row_count": len(rows), "elapsed_ms": elapsed_ms}
 
 # ---------------------------------------------------------------------------
 # 解析工具
@@ -525,7 +567,8 @@ def run_etl(trigger: str = "manual") -> dict:
 
                 t = time.perf_counter()
                 ld = _load(conn)
-                _step(steps, "load", "加载 ERP 订单 / 银行回款", ld["erp_rows"] + ld["bank_rows"], t)
+                _step(steps, "load", "加载 ERP 订单 / 银行回款", ld["erp_rows"] + ld["bank_rows"], t,
+                      extra=f"ERP {ld['erp_rows']} + 回款 {ld['bank_rows']}")
 
                 t = time.perf_counter()
                 rc = _reconcile(conn, run_id)

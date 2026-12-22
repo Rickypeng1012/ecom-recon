@@ -5,17 +5,21 @@ import csv
 import io
 import json
 import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from app import ai, db, etl, seed
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-INDEX_FILE = BASE_DIR / "static" / "index.html"
+STATIC_DIR = BASE_DIR / "static"
+INDEX_FILE = STATIC_DIR / "index.html"
 
 AI_LOCK = threading.Lock()
 
@@ -52,6 +56,11 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+REVIEW_LABELS = {"open": "待处理", "processing": "处理中", "confirmed": "已确认", "ignored": "已忽略"}
 
 
 # ---------------------------------------------------------------------------
@@ -115,6 +124,14 @@ def _build_overview() -> dict:
             (rid,),
         ).fetchone()
 
+        review_map = {r["review_status"]: r["n"] for r in conn.execute(
+            "SELECT COALESCE(review_status, 'open') AS review_status, COUNT(*) AS n FROM recon_diffs WHERE run_id = ? GROUP BY 1",
+            (rid,),
+        )}
+        need_human = conn.execute(
+            "SELECT COUNT(*) FROM recon_diffs WHERE run_id = ? AND ai_need_human = 1", (rid,)
+        ).fetchone()[0]
+
         gmv = round(sum(p["gmv"] for p in platforms), 2)
         net = round(sum(p["net_settlement"] for p in platforms), 2)
         profit = round(sum(p["gross_profit"] for p in platforms), 2)
@@ -133,6 +150,11 @@ def _build_overview() -> dict:
             "clean_rows": run["clean_rows"],
             "rejected_rows": run["rejected_rows"],
             "dup_rows": run["dup_rows"],
+            "need_human": int(need_human),
+            "review_open": int(review_map.get("open", 0)),
+            "review_processing": int(review_map.get("processing", 0)),
+            "review_confirmed": int(review_map.get("confirmed", 0)),
+            "review_ignored": int(review_map.get("ignored", 0)),
         }
 
         last_ai = conn.execute(
@@ -228,6 +250,88 @@ def api_diffs(
     return {"run_id": rid, "count": len(items), "items": items}
 
 
+@app.get("/api/order/{order_no}", tags=["recon"])
+def api_order(order_no: str):
+    """订单 360°：差异 + ODS 原始行 + DWD 清洗行 + ERP 订单 + 银行回款（抽屉下钻用）。"""
+    rid = _latest_run_id()
+    if rid is None:
+        raise HTTPException(status_code=409, detail="尚未执行 ETL")
+    ono = order_no.strip().upper()
+    conn = db.get_conn()
+    try:
+        diff = db.one(conn, "SELECT * FROM recon_diffs WHERE run_id = ? AND order_no = ?", (rid, ono))
+        if diff is None:
+            raise HTTPException(status_code=404, detail=f"当前 run 中没有订单 {ono} 的差异")
+        payload = {
+            "order_no": ono,
+            "platform_label": PLATFORM_LABELS.get(diff["platform"], diff["platform"]),
+            "diff_type_label": DIFF_TYPE_LABELS.get(diff["diff_type"], diff["diff_type"]),
+            "diff": diff,
+            "raw": db.rows(conn, """SELECT row_no, source_file, order_no, statement_date, sku, qty, gross_amount,
+                                           commission, promo_fee, refund_amount, currency
+                                    FROM raw_statement WHERE run_id = ? AND UPPER(TRIM(order_no)) = ? ORDER BY row_no""", (rid, ono)),
+            "clean": db.rows(conn, """SELECT row_no, order_no, statement_date, sku, qty, gross_amount, commission,
+                                             promo_fee, refund_amount, net_settlement, currency, is_duplicate, dup_rank
+                                      FROM clean_statements WHERE run_id = ? AND order_no = ? ORDER BY dup_rank, row_no""", (rid, ono)),
+            "erp": db.one(conn, "SELECT * FROM erp_orders WHERE order_no = ?", (ono,)),
+            "banks": db.rows(conn, "SELECT payout_date, order_no, received_amount, currency, channel FROM bank_settlements WHERE order_no = ? ORDER BY payout_date", (ono,)),
+        }
+    finally:
+        conn.close()
+    return payload
+
+
+class ReviewIn(BaseModel):
+    status: Literal["open", "processing", "confirmed", "ignored"]
+    note: str | None = Field(default=None, max_length=200)
+
+
+@app.post("/api/diffs/{order_no}/review", tags=["recon"])
+def api_review(order_no: str, payload: ReviewIn):
+    """人工确认：open / processing / confirmed / ignored（演示人工复核闭环）。"""
+    rid = _latest_run_id()
+    if rid is None:
+        raise HTTPException(status_code=409, detail="尚未执行 ETL")
+    ono = order_no.strip().upper()
+    conn = db.get_conn()
+    try:
+        cur = conn.execute(
+            "UPDATE recon_diffs SET review_status = ?, review_note = ?, reviewed_at = ? WHERE run_id = ? AND order_no = ?",
+            (payload.status, payload.note, time.strftime("%Y-%m-%d %H:%M:%S"), rid, ono),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail=f"当前 run 中没有订单 {ono} 的差异")
+        item = db.one(conn, "SELECT * FROM recon_diffs WHERE run_id = ? AND order_no = ?", (rid, ono))
+    finally:
+        conn.close()
+    return {"ok": True, "item": item}
+
+
+@app.get("/api/explorer", tags=["etl"])
+def api_explorer():
+    """数据浏览：ODS 原始行（保留脏格式）/ DWD 清洗后 / 拒收行。"""
+    rid = _latest_run_id()
+    if rid is None:
+        raise HTTPException(status_code=409, detail="尚未执行 ETL")
+    conn = db.get_conn()
+    try:
+        raw = db.rows(conn, """SELECT platform, source_file, row_no, order_no, statement_date, sku, qty,
+                                      gross_amount, commission, promo_fee, refund_amount, currency
+                               FROM raw_statement WHERE run_id = ? ORDER BY platform, row_no""", (rid,))
+        clean = db.rows(conn, """SELECT platform, row_no, order_no, statement_date, sku, qty, gross_amount, commission,
+                                        promo_fee, refund_amount, net_settlement, currency, is_duplicate, dup_rank
+                                 FROM clean_statements WHERE run_id = ? ORDER BY platform, dup_rank, row_no""", (rid,))
+        rejects = db.rows(conn, "SELECT source_file, row_no, reason, raw_json FROM raw_rejects WHERE run_id = ? ORDER BY source_file, row_no", (rid,))
+    finally:
+        conn.close()
+    return {
+        "raw": raw, "clean": clean, "rejects": rejects,
+        "counts": {"raw": len(raw), "clean": len(clean), "rejects": len(rejects),
+                   "dup": sum(1 for r in clean if r["dup_rank"] > 1)},
+    }
+
+
 @app.get("/api/runs", tags=["meta"])
 def api_runs():
     """ETL 运行历史（含每步耗时 steps）。"""
@@ -314,7 +418,7 @@ def api_export_csv():
     writer = csv.writer(buf)
     writer.writerow(["订单号", "平台", "差异类型", "差异类型说明", "币种", "平台净结算", "ERP金额", "银行回款",
                      "差异金额", "差异金额(CNY)", "AI类别", "AI类别说明", "根因", "建议动作", "置信度", "需人工",
-                     "归因模式", "明细"])
+                     "归因模式", "处理状态", "明细"])
     for d in items:
         writer.writerow([
             d["order_no"], PLATFORM_LABELS.get(d["platform"], d["platform"]), d["diff_type"],
@@ -326,7 +430,8 @@ def api_export_csv():
             d["ai_category"] or "", ai.CATEGORY_LABELS.get(d["ai_category"] or "", ""),
             d["ai_root_cause"] or "", d["ai_action"] or "",
             "" if d["ai_confidence"] is None else f"{d['ai_confidence']:.2f}",
-            "是" if d["ai_need_human"] else "否", d["ai_mode"] or "", d["detail"] or "",
+            "是" if d["ai_need_human"] else "否", d["ai_mode"] or "",
+            REVIEW_LABELS.get(d.get("review_status") or "open", "待处理"), d["detail"] or "",
         ])
     data = "\ufeff" + buf.getvalue()
     return Response(
@@ -338,5 +443,20 @@ def api_export_csv():
 
 @app.get("/api/sql", tags=["meta"])
 def api_sql():
-    """页面展示的核心 SQL（即后端实际执行的语句）。"""
+    """核心 SQL 面板数据：sql = 后端实际执行语句，audit_sql = 点「运行」时现场执行的只读查询。"""
     return {"items": etl.SQL_SNIPPETS}
+
+
+class SqlRunIn(BaseModel):
+    id: str
+
+
+@app.post("/api/sql/run", tags=["meta"])
+def api_sql_run(payload: SqlRunIn):
+    """在 SQLite 里现场执行只读校验查询（白名单，只允许 SQL_AUDIT 里的 4 条 SELECT）。"""
+    rid = _latest_run_id()
+    if rid is None:
+        raise HTTPException(status_code=409, detail="尚未执行 ETL")
+    if payload.id not in etl.SQL_AUDIT:
+        raise HTTPException(status_code=400, detail=f"未知 SQL: {payload.id}")
+    return {"ok": True, **etl.run_sql_audit(payload.id, rid)}
