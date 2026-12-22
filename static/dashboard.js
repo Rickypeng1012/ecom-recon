@@ -19,6 +19,7 @@
     state.ov = ov;
     state.diffs = res[1].items || [];
     A.fillTopbar(ov);
+    A.guard($('#btnExportDash'), 'export');
     $('#pageSub').textContent = '星城影像器材 · 3 平台 5 家店铺 · 结算周期 ' + ov.date_range.min_date + ' ~ ' + ov.date_range.max_date + '（含双 12 大促）';
     renderKpis(ov);
     renderCharts(ov);

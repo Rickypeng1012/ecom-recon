@@ -201,6 +201,20 @@ CREATE TABLE IF NOT EXISTS ai_runs (
     error TEXT,
     created_at TEXT
 );
+
+-- 元数据：操作审计（谁 / 什么角色 / 何时 / 对哪个对象 / 状态变化）
+CREATE TABLE IF NOT EXISTS audit_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL,
+    role TEXT,
+    actor TEXT,
+    action TEXT NOT NULL,
+    target TEXT,
+    detail TEXT,
+    from_state TEXT,
+    to_state TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_audit_target ON audit_events(target, id);
 """
 
 

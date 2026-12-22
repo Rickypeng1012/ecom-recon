@@ -16,6 +16,7 @@
     const ov = res[0], data = res[1];
     if (ov && !ov.empty) { state.ov = ov; A.fillTopbar(ov); }
     state.data = data;
+    A.guard($('#btnRerunAi'), 'ai_run');
     render();
   }
 
@@ -39,6 +40,25 @@
     renderTrace(data);
     renderAi(data);
     renderReview(data);
+    renderEvents(data);
+  }
+
+  /* ---------------- 操作记录（审计时间线） ---------------- */
+  function renderEvents(data) {
+    const events = data.events || [];
+    if (!events.length) { $('#eventList').innerHTML = '<div class="empty">尚无人工操作 · 确认 / 忽略 / 重置后会在这里留下审计记录</div>'; return; }
+    $('#eventList').innerHTML = events.map((e) => {
+      const trans = (e.from_state || e.to_state)
+        ? ((A.REVIEW[e.from_state] || {}).label || e.from_state || '—') + ' → ' + ((A.REVIEW[e.to_state] || {}).label || e.to_state || '—')
+        : '';
+      const detail = [e.detail || '', trans].filter(Boolean).join(' · ');
+      return '<div class="ev-row"><span class="ev-dot"></span><div class="ev-main">' +
+        '<div class="ev-top"><b>' + esc(A.AUDIT_ACTION[e.action] || e.action) + '</b>' +
+        '<span class="chip chip-gray">' + esc(e.action) + '</span>' +
+        '<span class="ev-time">' + esc(e.ts) + '</span></div>' +
+        '<div class="ev-detail">' + esc(e.actor || e.role || '') + (detail ? ' · ' + esc(detail) : '') + '</div>' +
+      '</div></div>';
+    }).join('');
   }
 
   /* ---------------- 金额对账 ---------------- */
@@ -186,13 +206,17 @@
     const d = data.diff;
     const rev = A.REVIEW[d.review_status || 'open'] || A.REVIEW.open;
     const btns = [
-      ['confirmed', '✓ 确认差异', 'rev-confirmed'],
-      ['processing', '◐ 标记处理中', 'rev-processing'],
-      ['ignored', '○ 忽略', 'rev-ignored'],
-      ['open', '↺ 重置待处理', 'rev-open'],
-    ].map((x) => '<button class="rev-btn ' + x[2] + (rev.label === A.REVIEW[x[0]].label ? ' active' : '') + '" data-status="' + x[0] + '">' + x[1] + '</button>').join('');
+      ['confirmed', '✓ 确认差异', 'rev-confirmed', 'review_confirm'],
+      ['processing', '◐ 标记处理中', 'rev-processing', 'review_processing'],
+      ['ignored', '○ 忽略', 'rev-ignored', 'review_ignore'],
+      ['open', '↺ 重置待处理', 'rev-open', 'review_reset'],
+    ].map((x) => '<button class="rev-btn ' + x[2] + (rev.label === A.REVIEW[x[0]].label ? ' active' : '') + '" data-status="' + x[0] + '" data-perm="' + x[3] + '">' + x[1] + '</button>').join('');
     $('#revActions').innerHTML = btns;
-    $('#revNote').textContent = (d.reviewed_at ? '最近更新：' + d.reviewed_at + '（' + rev.label + '）' : '尚未人工处理 · 默认「待处理」') + ' · 状态写入 recon_diffs.review_status，汇总到驾驶舱的「已确认 / 已忽略」；重新抽取 ETL 会重建差异快照（回到待处理）。';
+    A.$$('#revActions .rev-btn').forEach((b) => A.guard(b, b.dataset.perm));
+    const ro = !A.can('review_confirm') && !A.can('review_processing');
+    $('#revNote').innerHTML = (ro ? '<b>当前身份只读</b>：可查看全部证据链与 AI 建议，但不能修改处理状态 · ' : '') +
+      (d.reviewed_at ? '最近更新：' + d.reviewed_at + '（' + rev.label + '）' : '尚未人工处理 · 默认「待处理」') +
+      ' · 状态写入 recon_diffs.review_status 并记入审计；重新抽取 ETL 会重建差异快照（回到待处理）。';
   }
 
   async function setReview(status) {

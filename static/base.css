@@ -433,3 +433,52 @@ details.collapse .collapse-body{padding:0 20px 18px}
 .toast.out{opacity:0;transform:translateY(6px);transition:all .35s}
 @keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .foot{color:var(--faint);font-size:11.5px;text-align:center;margin:26px 0 0;line-height:1.7}
+
+/* ---------------- 角色切换（演示态 RBAC） ---------------- */
+.role-wrap{position:relative}
+.role-chip{display:inline-flex;align-items:center;gap:7px;background:#fff;border:1px solid var(--border);border-radius:999px;padding:3px 9px 3px 3px;cursor:pointer;font-family:inherit;transition:border-color .15s,box-shadow .15s}
+.role-chip:hover{border-color:#cbd5e1;box-shadow:0 4px 12px -8px rgba(15,23,42,.35)}
+.role-chip .avatar{width:28px;height:28px;font-size:12px}
+.role-text{display:flex;flex-direction:column;line-height:1.15;text-align:left}
+.role-text b{font-size:12px;font-weight:650;color:#0f172a}
+.role-text i{font-style:normal;font-size:10.5px;color:var(--faint)}
+.role-caret{width:13px;height:13px;color:var(--faint)}
+.role-menu{position:absolute;right:0;top:calc(100% + 8px);width:316px;background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:0 24px 50px -18px rgba(15,23,42,.35);padding:6px;display:none;z-index:60}
+.role-menu.show{display:block;animation:pop .16s ease}
+.role-item{display:flex;align-items:flex-start;gap:9px;width:100%;background:transparent;border:none;border-radius:10px;padding:8px 9px;cursor:pointer;text-align:left;font-family:inherit}
+.role-item:hover{background:#f8fafc}
+.role-item.active{background:#eef2ff}
+.role-item .avatar{width:28px;height:28px;font-size:12px}
+.role-item-text{flex:1;min-width:0}
+.role-item-text b{display:block;font-size:12.5px;font-weight:650;color:#0f172a}
+.role-item-text i{display:block;font-style:normal;font-size:11px;color:var(--muted);line-height:1.45;margin-top:1px}
+.role-check{color:#4f46e5;font-weight:700;margin-top:3px}
+.is-disabled{opacity:.45;cursor:not-allowed!important;box-shadow:none!important}
+
+/* ---------------- 账单导入 ---------------- */
+.upload-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.upload-row .file-btn{cursor:pointer}
+.up-result{margin-top:10px;font-size:12.5px;color:#334155;line-height:1.7}
+.up-result .up-line{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
+
+/* ---------------- 权限矩阵 / 审计 ---------------- */
+table.matrix{width:100%;border-collapse:collapse;font-size:12.5px}
+table.matrix th{font-size:11.5px;color:var(--muted);font-weight:550;padding:9px 8px;border-bottom:1px solid var(--border);text-align:center;white-space:nowrap}
+table.matrix td{padding:10px 8px;border-bottom:1px solid var(--border-2);text-align:center}
+table.matrix th:first-child,table.matrix td:first-child{text-align:left}
+table.matrix tr:last-child td{border-bottom:none}
+table.matrix tr.current td{background:#f5f3ff}
+.perm-yes{color:#059669;font-weight:700}
+.perm-no{color:#cbd5e1}
+.role-cell{display:flex;align-items:center;gap:9px;min-width:170px}
+.role-cell .avatar{width:28px;height:28px;font-size:12px;flex:none}
+.role-cell b{display:block;font-size:12.5px;font-weight:650;white-space:nowrap}
+.role-cell i{display:block;font-style:normal;font-size:11px;color:var(--faint);line-height:1.4}
+.ev-row{display:flex;gap:10px;padding:8px 0;border-bottom:1px dashed var(--border-2);font-size:12.5px}
+.ev-row:last-child{border-bottom:none}
+.ev-dot{width:8px;height:8px;border-radius:50%;background:#818cf8;margin-top:6px;flex:none}
+.ev-main{flex:1;min-width:0}
+.ev-top{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ev-top b{font-weight:600}
+.ev-time{color:var(--faint);font-size:11.5px;margin-left:auto;white-space:nowrap}
+.ev-detail{color:var(--muted);font-size:12px;margin-top:2px}

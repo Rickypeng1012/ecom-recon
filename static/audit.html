@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>权限与审计 · 星城影像 Ecom Recon</title>
+<link rel="stylesheet" href="/static/base.css">
+</head>
+<body>
+<header id="topnav"></header>
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h1>权限与审计</h1>
+      <p>演示态 RBAC：右上角切换身份，服务端按角色校验（无权限返回 403）· 所有写操作写入审计日志，可追溯到人</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-soft" href="/docs" target="_blank" rel="noopener">接口文档 /docs</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h">
+      <h3>角色与权限矩阵 <span class="hint">user → role → permission 两层模型（演示态用角色切换替代表单登录）</span></h3>
+      <span class="hint" id="matrixMeta"></span>
+    </div>
+    <div class="tableWrap">
+      <table class="matrix" id="matrixTable"></table>
+    </div>
+    <div class="hint" style="margin-top:12px;line-height:1.75">
+      <b>设计取舍</b>：① 权限校验在服务端（不能只靠隐藏按钮），前端只做置灰与提示；② 职责分离：忽略差异、导入账单仅财务主管，专员只能确认 / 处理；③ 每个写操作写 audit_events（谁 / 什么角色 / 何时 / 对外哪个对象 / 状态变化）。
+      <b>生产落地</b>：接 SSO / OIDC，权限模型 user-role-permission + 店铺级数据范围，关键动作走审批流，审计日志落独立库（只追加、不可篡改），导出打水印。
+    </div>
+  </div>
+
+  <div class="card gap">
+    <div class="card-h">
+      <h3>操作审计日志 <span class="hint">audit_events · 倒序</span></h3>
+      <div class="seg" id="auditSeg">
+        <button class="seg-btn active" data-cat="">全部</button>
+        <button class="seg-btn" data-cat="review">差异处理</button>
+        <button class="seg-btn" data-cat="etl">ETL · AI</button>
+        <button class="seg-btn" data-cat="upload">导入导出</button>
+      </div>
+    </div>
+    <div class="tableWrap">
+      <table class="data" style="min-width:900px">
+        <thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>对象</th><th>详情</th><th>状态变化</th></tr></thead>
+        <tbody id="auditBody"><tr><td colspan="6" class="empty">加载中…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="table-foot">
+      <span id="auditSummary"></span>
+      <span class="hint">切到「运营专员」后按钮会置灰、点不动；直接调接口也会被服务端 403 拦下（curl -H "X-Role: ops"）</span>
+    </div>
+  </div>
+
+  <p class="foot">星城影像器材 · Ecom Recon 财务对账中台 · 权限与审计</p>
+</div>
+<script src="/static/base.js"></script>
+<script src="/static/audit.js"></script>
+</body>
+</html>

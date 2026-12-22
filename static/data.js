@@ -7,7 +7,7 @@
   A.mountNav('data');
   A.onRefresh(load);
 
-  const state = { ov: null, explorer: null, runs: [], sql: [], exp: { tab: 'raw', platform: '', q: '' }, sqlRun: {}, logs: [] };
+  const state = { ov: null, explorer: null, runs: [], sql: [], exp: { tab: 'raw', platform: '', q: '' }, sqlRun: {}, logs: [], up: { file: null, busy: false } };
   const STAGE_NAMES = ['抽取 ODS', '清洗 · 去重', '加载维表', '三方对账', '差异归因'];
   const STAGE_UNITS = ['行', '行', '行', '笔差异', '条'];
   const EXP_PLATS = [['', '全部'], ['tmall', '天猫'], ['douyin', '抖音'], ['amazon', '亚马逊']];
@@ -26,7 +26,78 @@
     renderRuns();
     renderRunSteps(ov);
     renderSqlPanel();
+    applyGuards();
     A.autoUpgradeAi(ov);
+  }
+
+  function applyGuards() {
+    A.guard($('#btnRerunAi'), 'ai_run');
+    A.guard($('#btnHook'), 'etl_run');
+    A.guard($('#btnUpload'), 'upload');
+    A.guard($('#btnReset'), 'upload');
+    const r = A.roleInfo();
+    const hint = $('#uploadRoleHint');
+    if (hint) hint.textContent = A.can('upload')
+      ? '当前身份：' + r.label + ' · ' + r.person + '（可导入账单）'
+      : '当前身份：' + r.label + ' · 仅财务主管可导入账单';
+    const reset = $('#btnReset');
+    if (reset) reset.style.display = (state.explorer && state.explorer.has_backup) ? '' : 'none';
+  }
+
+  /* ---------------- 导入平台账单 / 恢复演示数据 ---------------- */
+  async function doUpload() {
+    if (state.up.busy) return;
+    const f = state.up.file;
+    if (!f) { A.toast('请先选择一个 CSV 文件（可点「下载示例账单」拿一份来演示）', 'warn', 3200); return; }
+    const platform = $('#upPlatform').value;
+    state.up.busy = true;
+    const btn = $('#btnUpload');
+    A.setBtn(btn, true, '上传并重算…');
+    $('#upResult').innerHTML = '<span class="hint">正在上传账单并重跑对账…</span>';
+    try {
+      const fd = new FormData();
+      fd.append('platform', platform);
+      fd.append('file', f, f.name);
+      const res = await fetch('/api/upload/statement', { method: 'POST', body: fd, headers: { 'X-Role': A.state.role } });
+      let js = null;
+      try { js = await res.json(); } catch (e) { js = null; }
+      if (!res.ok) throw new Error((js && js.detail) || ('HTTP ' + res.status));
+      const info = js.import, run = js.run;
+      const mapped = Object.keys(info.mapped).map((k) => k + '←' + info.mapped[k]).join(' · ');
+      $('#upResult').innerHTML =
+        '<div class="up-line"><span class="chip chip-ok">导入成功</span><b>' + esc(info.platform_label) + '账单</b> · ' + esc(info.file) + ' · <b>' + info.rows + '</b> 行（追加批次）· 已自动重算</div>' +
+        '<div class="up-line">run #' + run.seq + '：原始 ' + run.raw_rows + ' → 清洗 ' + run.clean_rows + '（拒收 ' + run.rejected_rows + ' · 重复 ' + run.dup_rows + '）→ 差异 <b>' + run.diff_count + '</b> 笔 / ' + A.fmtMoney(run.diff_amount_cny) + '</div>' +
+        '<div class="up-line hint">列映射：' + esc(mapped) + '</div>';
+      A.toast('已导入 ' + info.platform_label + '账单 ' + info.rows + ' 行 → 重算差异 ' + run.diff_count + ' 笔', 'ok', 3600);
+      state.up.file = null;
+      $('#upFile').value = '';
+      $('#upFileName').textContent = '选择 CSV 文件…';
+      await load();
+      if (A.state.overview && A.state.overview.ai && A.state.overview.ai.available) await A.runAi({ silent: false });
+    } catch (e) {
+      $('#upResult').innerHTML = '<div class="up-line"><span class="chip chip-red">导入失败</span>' + esc(e.message) + '</div>';
+      A.toast('导入失败：' + e.message, 'err', 5000);
+    }
+    state.up.busy = false;
+    A.setBtn(btn, false);
+    applyGuards();
+  }
+
+  async function doReset() {
+    if (state.up.busy) return;
+    state.up.busy = true;
+    const btn = $('#btnReset');
+    A.setBtn(btn, true, '恢复中…');
+    try {
+      const res = await A.api('/api/upload/reset', { method: 'POST' });
+      A.toast('已恢复演示数据 → 原始 ' + res.run.raw_rows + ' 行 · 差异 ' + res.run.diff_count + ' 笔', 'ok', 3200);
+      $('#upResult').innerHTML = '<div class="up-line"><span class="chip chip-ok">已恢复演示数据</span>run #' + res.run.seq + '：原始 ' + res.run.raw_rows + ' 行 → 清洗 ' + res.run.clean_rows + ' → 差异 ' + res.run.diff_count + ' 笔</div>';
+      await load();
+      if (A.state.overview && A.state.overview.ai && A.state.overview.ai.available) await A.runAi({ silent: false });
+    } catch (e) { A.toast('恢复失败：' + e.message, 'err', 5000); }
+    state.up.busy = false;
+    A.setBtn(btn, false);
+    applyGuards();
   }
 
   /* ---------------- 流水线 ---------------- */
@@ -198,6 +269,14 @@
   });
   $('#btnHook').addEventListener('click', runHook);
   $('#btnRerunAi').addEventListener('click', () => A.runAi({ silent: false }));
+  $('#upPlatform').addEventListener('change', () => { $('#btnSample').href = '/api/upload/sample?platform=' + $('#upPlatform').value; });
+  $('#upFile').addEventListener('change', (e) => {
+    const f = e.target.files[0] || null;
+    state.up.file = f;
+    $('#upFileName').textContent = f ? (f.name + '（' + Math.max(1, Math.round(f.size / 1024)) + ' KB）') : '选择 CSV 文件…';
+  });
+  $('#btnUpload').addEventListener('click', doUpload);
+  $('#btnReset').addEventListener('click', doReset);
 
   load();
 })();

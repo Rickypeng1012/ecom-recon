@@ -10,12 +10,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import ai, assistant, db, etl, seed
+from app import ai, assistant, db, etl, importer, rbac, seed
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
@@ -352,6 +352,11 @@ def page_assistant():
     return _page("assistant.html")
 
 
+@app.get("/audit", include_in_schema=False)
+def page_audit():
+    return _page("audit.html")
+
+
 @app.get("/healthz", tags=["meta"])
 def healthz():
     """Render 健康检查。"""
@@ -449,6 +454,8 @@ def api_order(order_no: str):
                                       FROM clean_statements WHERE run_id = ? AND order_no = ? ORDER BY dup_rank, row_no""", (rid, ono)),
             "erp": db.one(conn, "SELECT * FROM erp_orders WHERE order_no = ?", (ono,)),
             "banks": db.rows(conn, "SELECT payout_date, order_no, received_amount, currency, channel FROM bank_settlements WHERE order_no = ? ORDER BY payout_date", (ono,)),
+            "events": db.rows(conn, """SELECT ts, role, actor, action, detail, from_state, to_state
+                                       FROM audit_events WHERE target = ? ORDER BY id DESC LIMIT 20""", (ono,)),
         }
     finally:
         conn.close()
@@ -461,18 +468,29 @@ class ReviewIn(BaseModel):
 
 
 @app.post("/api/diffs/{order_no}/review", tags=["recon"])
-def api_review(order_no: str, payload: ReviewIn):
-    """人工确认：open / processing / confirmed / ignored（演示人工复核闭环）。"""
+def api_review(order_no: str, payload: ReviewIn, x_role: str | None = Header(default=None, alias="X-Role")):
+    """人工确认（按角色鉴权）：open / processing / confirmed / ignored；写审计事件（谁、从什么状态到什么状态）。"""
+    role = rbac.normalize_role(x_role)
+    perm = rbac.REVIEW_PERMS[payload.status]
+    if not rbac.can(role, perm):
+        raise HTTPException(status_code=403, detail=f"当前角色「{rbac.ROLES[role]['label']}」无权执行「{rbac.PERM_LABELS[perm]}」；请切换角色后重试")
     rid = _latest_run_id()
     if rid is None:
         raise HTTPException(status_code=409, detail="尚未执行 ETL")
     ono = order_no.strip().upper()
     conn = db.get_conn()
     try:
+        before = db.one(conn, "SELECT review_status FROM recon_diffs WHERE run_id = ? AND order_no = ?", (rid, ono))
+        if before is None:
+            raise HTTPException(status_code=404, detail=f"当前 run 中没有订单 {ono} 的差异")
         cur = conn.execute(
             "UPDATE recon_diffs SET review_status = ?, review_note = ?, reviewed_at = ? WHERE run_id = ? AND order_no = ?",
             (payload.status, payload.note, time.strftime("%Y-%m-%d %H:%M:%S"), rid, ono),
         )
+        old = before["review_status"] or "open"
+        rbac.audit(conn, role, "review." + payload.status, target=ono,
+                   detail=(payload.note or ""),
+                   from_state=old, to_state=payload.status)
         conn.commit()
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail=f"当前 run 中没有订单 {ono} 的差异")
@@ -480,6 +498,27 @@ def api_review(order_no: str, payload: ReviewIn):
     finally:
         conn.close()
     return {"ok": True, "item": item}
+
+
+@app.get("/api/roles", tags=["rbac"])
+def api_roles():
+    """角色与权限矩阵（演示态：前端顶栏切换角色，请求头 X-Role 传递，服务端校验）。"""
+    return rbac.roles_payload()
+
+
+@app.get("/api/audit", tags=["rbac"])
+def api_audit(limit: int = Query(default=60, ge=1, le=200), target: str | None = Query(default=None)):
+    """操作审计日志（倒序）。"""
+    conn = db.get_conn()
+    try:
+        if target:
+            items = db.rows(conn, "SELECT * FROM audit_events WHERE target = ? ORDER BY id DESC LIMIT ?", (target.upper(), limit))
+        else:
+            items = db.rows(conn, "SELECT * FROM audit_events ORDER BY id DESC LIMIT ?", (limit,))
+        total = conn.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0]
+    finally:
+        conn.close()
+    return {"total": total, "count": len(items), "items": items}
 
 
 @app.get("/api/explorer", tags=["etl"])
@@ -503,6 +542,7 @@ def api_explorer():
         "raw": raw, "clean": clean, "rejects": rejects,
         "counts": {"raw": len(raw), "clean": len(clean), "rejects": len(rejects),
                    "dup": sum(1 for r in clean if r["dup_rank"] > 1)},
+        "has_backup": importer.has_backup(),
     }
 
 
@@ -518,15 +558,22 @@ def api_runs():
 
 
 @app.post("/api/etl/run", tags=["etl"])
-def api_etl_run():
-    """手动触发全链路 ETL（抽取→清洗→去重→对账→指标→规则归因占位）。"""
+def api_etl_run(role: str = Depends(rbac.require("etl_run"))):
+    """手动触发全链路 ETL（抽取→清洗→去重→对账→指标→规则归因占位）；按角色鉴权 + 写审计。"""
     db.init_db()
     summary = etl.run_etl(trigger="manual")
+    conn = db.get_conn()
+    try:
+        rbac.audit(conn, role, "etl.run", target="run#" + str(summary["seq"]),
+                   detail=f"原始 {summary['raw_rows']} → 清洗 {summary['clean_rows']} → 差异 {summary['diff_count']} 笔 · {summary['duration_ms']} ms")
+        conn.commit()
+    finally:
+        conn.close()
     return {"ok": True, "run": summary}
 
 
 @app.post("/api/ai/attribute", tags=["ai"])
-def api_ai_attribute():
+def api_ai_attribute(role: str = Depends(rbac.require("ai_run"))):
     """对最近一次 run 的差异做归因：有 Key 走大模型，失败/无 Key 自动降级规则引擎。"""
     rid = _latest_run_id()
     if rid is None:
@@ -535,6 +582,9 @@ def api_ai_attribute():
         conn = db.get_conn()
         try:
             res = ai.attribute_run(conn, rid)
+            rbac.audit(conn, role, "ai.attribute", target="run",
+                       detail=f"mode={res['mode']} · {res['updated']}/{res['diffs']} 条 · {res.get('latency_ms', 0)} ms")
+            conn.commit()
         finally:
             conn.close()
     return {"ok": True, "run_id": rid, "ai": res}
@@ -559,6 +609,14 @@ def api_webhook(payload: WebhookIn):
                     ai_res = ai.attribute_run(conn, run["run_id"])
                 finally:
                     conn.close()
+        conn = db.get_conn()
+        try:
+            rbac.audit(conn, "system", "webhook.etl.run", target="run#" + str(run["seq"]),
+                       detail=f"n8n 触发全链路 · 差异 {run['diff_count']} 笔" + (f" · AI {ai_res['mode']}" if ai_res else ""),
+                       actor="n8n Workflow（自动化）")
+            conn.commit()
+        finally:
+            conn.close()
         return {"ok": True, "event": event, "source": payload.source, "run": run, "ai": ai_res}
 
     if event == "ai.attribute":
@@ -569,6 +627,10 @@ def api_webhook(payload: WebhookIn):
             conn = db.get_conn()
             try:
                 ai_res = ai.attribute_run(conn, rid)
+                rbac.audit(conn, "system", "webhook.ai.attribute", target="run",
+                           detail=f"n8n 触发 AI 归因 · mode={ai_res['mode']} · {ai_res['updated']}/{ai_res['diffs']} 条",
+                           actor="n8n Workflow（自动化）")
+                conn.commit()
             finally:
                 conn.close()
         return {"ok": True, "event": event, "source": payload.source, "run": {"run_id": rid}, "ai": ai_res}
@@ -577,14 +639,16 @@ def api_webhook(payload: WebhookIn):
 
 
 @app.get("/api/diffs/export.csv", tags=["recon"])
-def api_export_csv():
-    """导出最近一次 run 的差异明细 CSV（UTF-8 BOM，Excel 直接打开不乱码）。"""
+def api_export_csv(role: str = Depends(rbac.require("export"))):
+    """导出最近一次 run 的差异明细 CSV（UTF-8 BOM，Excel 直接打开不乱码）；导出行为写审计。"""
     rid = _latest_run_id()
     if rid is None:
         raise HTTPException(status_code=409, detail="尚未执行 ETL")
     conn = db.get_conn()
     try:
         items = db.rows(conn, "SELECT * FROM recon_diffs WHERE run_id = ? ORDER BY diff_amount_cny DESC, order_no", (rid,))
+        rbac.audit(conn, role, "export.csv", target="diffs", detail=f"导出差异明细 {len(items)} 笔")
+        conn.commit()
     finally:
         conn.close()
 
@@ -635,3 +699,55 @@ def api_sql_run(payload: SqlRunIn):
     if payload.id not in etl.SQL_AUDIT:
         raise HTTPException(status_code=400, detail=f"未知 SQL: {payload.id}")
     return {"ok": True, **etl.run_sql_audit(payload.id, rid)}
+
+
+# ---------------------------------------------------------------------------
+# 真实账单导入（仅财务主管）：上传 CSV → 规范化落 ODS → 重跑 ETL；可恢复演示数据
+# ---------------------------------------------------------------------------
+
+
+@app.post("/api/upload/statement", tags=["upload"])
+async def api_upload_statement(
+    platform: str = Form(...),
+    file: UploadFile = File(...),
+    role: str = Depends(rbac.require("upload")),
+):
+    data = await file.read(importer.MAX_BYTES + 1)
+    try:
+        info = importer.import_statement(platform, file.filename or "upload.csv", data)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    run = etl.run_etl(trigger="upload")
+    conn = db.get_conn()
+    try:
+        rbac.audit(conn, role, "upload.statement", target=info["platform_label"] + "账单",
+                   detail=f"导入 {info['file']} · {info['rows']} 行 → 重算差异 {run['diff_count']} 笔（run #{run['seq']}）")
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True, "import": info, "run": run}
+
+
+@app.get("/api/upload/sample", tags=["upload"])
+def api_upload_sample(platform: str = Query(default="tmall")):
+    """下载示例账单（中文表头 + 脏格式 + 一行非法数据），可直接用来演示上传。"""
+    text = importer.sample_csv(platform)
+    return Response(
+        content=("\ufeff" + text).encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="sample_statement_{platform}.csv"'},
+    )
+
+
+@app.post("/api/upload/reset", tags=["upload"])
+def api_upload_reset(role: str = Depends(rbac.require("upload"))):
+    """恢复演示数据：把备份的原始账单放回，删除备份，并重跑一次 ETL。"""
+    info = importer.reset_demo_data()
+    run = etl.run_etl(trigger="reset")
+    conn = db.get_conn()
+    try:
+        rbac.audit(conn, role, "upload.reset", target="演示数据", detail=f"恢复平台：{'、'.join(info['restored']) or '（无备份，重新生成）'} → 差异 {run['diff_count']} 笔")
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True, "reset": info, "run": run}

@@ -29,6 +29,28 @@
     <div class="pipeline" id="pipeline"></div>
   </div>
 
+  <div class="card gap" id="uploadCard">
+    <div class="card-h">
+      <h3>导入平台账单 <span class="hint">真实输入：中文 / 英文表头自动映射 → 追加到该平台原始账单（ODS 追加批次）→ 自动重跑对账</span></h3>
+      <span class="hint" id="uploadRoleHint"></span>
+    </div>
+    <div class="upload-row">
+      <select id="upPlatform">
+        <option value="tmall">天猫</option>
+        <option value="douyin">抖音</option>
+        <option value="amazon">亚马逊</option>
+      </select>
+      <label class="btn btn-soft btn-sm file-btn" for="upFile">
+        <input type="file" id="upFile" accept=".csv,text/csv" hidden><span id="upFileName">选择 CSV 文件…</span>
+      </label>
+      <button class="btn btn-primary btn-sm" id="btnUpload">上传并重算</button>
+      <a class="btn btn-ghost btn-sm" id="btnSample" href="/api/upload/sample?platform=tmall" download>下载示例账单</a>
+      <button class="btn btn-ghost btn-sm" id="btnReset" style="display:none">恢复演示数据</button>
+    </div>
+    <div class="hint" style="margin-top:8px;line-height:1.7">必填列：<b>订单号</b>、<b>成交金额</b>（也认「订单编号 / 买家实付 / 实付金额」等别名）；店铺、日期、数量、币种等缺省列按平台默认补齐；¥、千分位、大小写、RMB/usd 等脏格式会原样进 ODS 由清洗规则处理。示例账单含 3 笔新订单 + 1 行 qty=0 非法数据。</div>
+    <div class="up-result" id="upResult"></div>
+  </div>
+
   <div class="card gap">
     <div class="card-h">
       <h3>数据浏览 <span class="hint">同一份数据的「清洗前 vs 清洗后 vs 拒收」——橙色即被清洗规则识别出的脏格式</span></h3>

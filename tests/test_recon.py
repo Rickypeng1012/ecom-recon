@@ -275,3 +275,73 @@ def test_v3_pages_statements_and_assistant(tmp_path, monkeypatch):
                     mode = j.get("mode")
         assert mode == "rule" and "天猫" in text and "¥" in text and "差异" in text
         assert client.post("/api/assistant/chat", json={"messages": []}).status_code == 422
+
+
+def test_rbac_audit_and_upload(tmp_path, monkeypatch):
+    _bootstrap(tmp_path, monkeypatch)
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    with TestClient(app) as client:
+        roles = client.get("/api/roles").json()
+        assert [r["id"] for r in roles["roles"]] == ["lead", "specialist", "ops", "auditor"]
+        assert "review_ignore" in roles["matrix"]["lead"] and "review_ignore" not in roles["matrix"]["specialist"]
+        assert roles["matrix"]["ops"] == [] and roles["matrix"]["auditor"] == ["export"]
+
+        # 运营只读：写操作 403，读接口正常
+        assert client.post("/api/diffs/TM-1003/review", json={"status": "confirmed"}, headers={"X-Role": "ops"}).status_code == 403
+        assert client.post("/api/etl/run", headers={"X-Role": "ops"}).status_code == 403
+        assert client.post("/api/ai/attribute", headers={"X-Role": "ops"}).status_code == 403
+        assert client.get("/api/diffs/export.csv", headers={"X-Role": "ops"}).status_code == 403
+        assert client.get("/api/diffs", headers={"X-Role": "ops"}).status_code == 200
+        # 只读审计：可导出、不可写
+        assert client.get("/api/diffs/export.csv", headers={"X-Role": "auditor"}).status_code == 200
+        assert client.post("/api/diffs/TM-1003/review", json={"status": "ignored"}, headers={"X-Role": "auditor"}).status_code == 403
+        # 财务专员：可确认、不可忽略；忽略仅主管
+        r = client.post("/api/diffs/TM-1003/review", json={"status": "confirmed"}, headers={"X-Role": "specialist"})
+        assert r.status_code == 200 and r.json()["item"]["review_status"] == "confirmed"
+        assert client.post("/api/diffs/TM-1003/review", json={"status": "ignored"}, headers={"X-Role": "specialist"}).status_code == 403
+        assert client.post("/api/diffs/TM-1003/review", json={"status": "ignored"}, headers={"X-Role": "lead"}).status_code == 200
+
+        # 审计日志：操作人 / 角色 / 状态变化
+        au = client.get("/api/audit").json()
+        actions = {e["action"] for e in au["items"]}
+        assert {"review.confirmed", "review.ignored", "export.csv"} <= actions
+        ev = [e for e in au["items"] if e["action"] == "review.ignored"][0]
+        assert ev["target"] == "TM-1003" and ev["from_state"] == "confirmed" and ev["to_state"] == "ignored"
+        assert "林琳" in ev["actor"]
+        # 订单 360 带操作时间线
+        od = client.get("/api/order/TM-1003").json()
+        assert len(od["events"]) >= 2 and od["events"][0]["action"] == "review.ignored"
+
+        # 上传账单：仅主管；中文表头 + 脏格式自动识别；上传后重算
+        sample = client.get("/api/upload/sample", params={"platform": "tmall"}).text
+        assert "订单号" in sample and "成交金额" in sample and "¥" in sample
+        files = {"file": ("my_tmall.csv", sample.encode("utf-8"), "text/csv")}
+        assert client.post("/api/upload/statement", data={"platform": "tmall"}, files=files, headers={"X-Role": "specialist"}).status_code == 403
+        r = client.post("/api/upload/statement", data={"platform": "tmall"}, files=files, headers={"X-Role": "lead"})
+        assert r.status_code == 200
+        js = r.json()
+        assert js["import"]["rows"] == 4 and js["run"]["trigger"] == "upload"
+        assert js["run"]["raw_rows"] == 87 + 4              # 追加 4 行批次
+        assert js["run"]["rejected_rows"] == 2 + 1          # 原有 2 行 + 上传里 qty=0 的 1 行
+        diffs = {d["order_no"]: d for d in client.get("/api/diffs").json()["items"]}
+        assert diffs["TM-8001"]["diff_type"] == "MISSING_IN_ERP"   # 新订单：平台有、ERP 无
+        assert diffs["TM-8002"]["diff_type"] == "MISSING_IN_ERP"
+        assert diffs["TM-8003"]["diff_type"] == "MISSING_IN_ERP"   # 小写订单号清洗后仍有效
+        assert "TM-8004" not in diffs                         # qty=0 被拒收，不进 DWD
+        assert "TM-1003" in diffs and js["run"]["diff_count"] == 16 + 3   # 原有差异保留 + 3 笔新增
+        # 上传的脏格式也在 ODS 里原样保留
+        ex = client.get("/api/explorer").json()
+        row = [x for x in ex["raw"] if str(x["order_no"]).startswith("TM-8001")][0]
+        assert row["gross_amount"].startswith("¥") and row["currency"] == "RMB" and row["order_no"].endswith("  ")
+
+        # 恢复演示数据
+        r = client.post("/api/upload/reset", headers={"X-Role": "lead"})
+        assert r.status_code == 200 and r.json()["run"]["raw_rows"] == 87 and r.json()["run"]["diff_count"] == 16
+        assert client.post("/api/upload/reset", headers={"X-Role": "auditor"}).status_code == 403
+        assert client.get("/audit").status_code == 200
+        # 上传失败信息明确
+        bad = {"file": ("bad.csv", "foo,bar\n1,2\n".encode("utf-8"), "text/csv")}
+        r = client.post("/api/upload/statement", data={"platform": "tmall"}, files=bad, headers={"X-Role": "lead"})
+        assert r.status_code == 400 and "订单号" in r.json()["detail"]

@@ -1,4 +1,4 @@
-/* 星城影像 · Ecom Recon — 共享前端基础库（零依赖） */
+/* 星城影像 · Ecom Recon — 共享前端基础库（零依赖）：顶栏 / 角色切换 / 权限守卫 / 流式对话 / ETL 全链路 */
 window.App = (function () {
   'use strict';
 
@@ -30,7 +30,13 @@ window.App = (function () {
     confirmed: { label: '已确认', cls: 'chip-ok' },
     ignored: { label: '已忽略', cls: 'chip-gray' },
   };
-  const TRIGGER = { manual: '手动', startup: '冷启动', n8n: 'n8n Webhook', cli: 'CLI', test: '测试' };
+  const TRIGGER = { manual: '手动', startup: '冷启动', n8n: 'n8n Webhook', upload: '账单导入', reset: '恢复演示数据', cli: 'CLI', test: '测试' };
+  const AUDIT_ACTION = {
+    'review.confirmed': '确认差异', 'review.ignored': '忽略差异', 'review.processing': '标记处理中', 'review.open': '重置为待处理',
+    'etl.run': '重新抽取 & 核算', 'ai.attribute': '重跑 AI 归因', 'export.csv': '导出差异 CSV',
+    'upload.statement': '导入平台账单', 'upload.reset': '恢复演示数据',
+    'webhook.etl.run': 'n8n 触发 ETL 全链路', 'webhook.ai.attribute': 'n8n 触发 AI 归因',
+  };
 
   const SPARK = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 2.5l1.9 5.1L18 9.5l-5.1 1.9L11 16.5l-1.9-5.1L4 9.5l5.1-1.9z"/><path d="M18.5 14l.85 2.25L21.6 17.1l-2.25.85L18.5 20.2l-.85-2.25-2.25-.85 2.25-.85z"/></svg>';
 
@@ -67,10 +73,51 @@ window.App = (function () {
     return '<span class="delta ' + (Math.abs(x) < 0.0005 ? 'flat' : up ? 'up' : 'down') + '">' + (up ? '▲' : '▼') + ' ' + Math.abs(x * 100).toFixed(1) + '%</span>';
   };
 
+  /* ---------------- 状态（含演示身份） ---------------- */
+  const state = {
+    busy: '', aiBusy: false, overview: null, autoAiTried: false,
+    role: localStorage.getItem('ecom_role') || 'lead',
+    roles: null,   // /api/roles 返回：roles / matrix / perm_labels
+  };
+  let refreshFn = null;
+  function onRefresh(fn) { refreshFn = fn; }
+  async function doRefresh() {
+    if (!refreshFn) return;
+    try { await refreshFn(); } catch (e) { console.error('refresh failed', e); }
+  }
+
+  function roleInfo() {
+    const rs = (state.roles && state.roles.roles) || [];
+    return rs.find((r) => r.id === state.role) || { id: 'lead', label: '财务主管', person: '林琳', avatar: '林', perms: [] };
+  }
+  function can(perm) {
+    if (!state.roles) return true;   // 角色表未加载完时先放行，加载后会重渲染并重新守卫
+    const m = (state.roles.matrix || {})[state.role] || [];
+    return m.indexOf(perm) >= 0;
+  }
+  function whyNot(perm) {
+    const r = roleInfo();
+    const pl = (state.roles && state.roles.perm_labels && state.roles.perm_labels[perm]) || perm;
+    return '当前身份「' + r.label + '」无「' + pl + '」权限，需切换到有权限的角色（如财务主管）';
+  }
+  /** 给按钮/链接加权限守卫：无权限时置灰 + 点击只弹提示不执行 */
+  function guard(el, perm) {
+    if (!el) return;
+    if (el.dataset.denied) { delete el.dataset.denied; el.classList.remove('is-disabled'); el.removeAttribute('aria-disabled'); el.removeAttribute('title'); }
+    if (!can(perm)) {
+      const hint = whyNot(perm);
+      el.classList.add('is-disabled');
+      el.setAttribute('aria-disabled', 'true');
+      el.dataset.denied = hint;
+      el.title = hint;
+    }
+  }
+
   /* ---------------- 网络 / 提示 ---------------- */
   async function api(path, opts) {
     opts = opts || {};
-    const res = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts));
+    const headers = Object.assign({ 'Content-Type': 'application/json', 'X-Role': state.role }, opts.headers || {});
+    const res = await fetch(path, Object.assign({}, opts, { headers }));
     if (!res.ok) {
       let detail = '';
       try { const j = await res.json(); detail = j.detail || JSON.stringify(j); } catch (e) { detail = res.statusText; }
@@ -115,7 +162,7 @@ window.App = (function () {
   /* ---------------- AI 流式对话（SSE） ---------------- */
   async function streamChat(messages, onDelta) {
     const res = await fetch('/api/assistant/chat', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Role': state.role },
       body: JSON.stringify({ messages }),
     });
     if (!res.ok || !res.body) {
@@ -147,22 +194,15 @@ window.App = (function () {
     return info;
   }
 
-  /* ---------------- 顶栏 ---------------- */
+  /* ---------------- 顶栏 + 角色切换 ---------------- */
   const NAV_ITEMS = [
     ['dashboard', '/', '驾驶舱'],
     ['recon', '/recon', '对账工作台'],
     ['statements', '/statements', '结算单'],
     ['data', '/data', '数据管道'],
+    ['audit', '/audit', '权限与审计'],
     ['assistant', '/assistant', 'AI 助手'],
   ];
-  const state = { busy: '', aiBusy: false, overview: null, autoAiTried: false };
-  let refreshFn = null;
-
-  function onRefresh(fn) { refreshFn = fn; }
-  async function doRefresh() {
-    if (!refreshFn) return;
-    try { await refreshFn(); } catch (e) { console.error('refresh failed', e); }
-  }
 
   function mountNav(active) {
     const host = $('#topnav');
@@ -178,11 +218,65 @@ window.App = (function () {
           '<span class="pill-status" id="navAi"><i class="dot"></i>AI：—</span>' +
           '<span class="pill-status" id="navPeriod"><i class="dot"></i>—</span>' +
           '<button class="btn btn-primary btn-sm" id="navEtl"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg><span>重新抽取</span></button>' +
-          '<span class="avatar" title="财务部 · 林琳">林</span>' +
+          '<span class="role-wrap" id="roleWrap">' +
+            '<button class="role-chip" id="roleChip" title="切换演示身份（演示态 RBAC，无需登录）">' +
+              '<span class="avatar" id="roleAva">林</span>' +
+              '<span class="role-text"><b id="roleName">财务主管</b><i id="rolePerson">林琳</i></span>' +
+              '<svg class="role-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>' +
+            '</button>' +
+            '<div class="role-menu" id="roleMenu"></div>' +
+          '</span>' +
         '</div>' +
       '</div>';
     $('#navEtl').addEventListener('click', runEtlFlow);
+    $('#roleChip').addEventListener('click', (e) => { e.stopPropagation(); const m = $('#roleMenu'); m.classList.toggle('show'); });
+    $('#roleMenu').addEventListener('click', (e) => {
+      const item = e.target.closest('[data-role-id]');
+      if (item) { e.stopPropagation(); setRole(item.dataset.roleId); }
+    });
+    document.addEventListener('click', () => { const m = $('#roleMenu'); if (m) m.classList.remove('show'); });
     ensureModal();
+    renderRoleChip();
+    loadRoles();
+  }
+
+  async function loadRoles() {
+    try {
+      state.roles = await api('/api/roles');
+      const ids = state.roles.roles.map((r) => r.id);
+      if (ids.indexOf(state.role) < 0) { state.role = 'lead'; localStorage.setItem('ecom_role', 'lead'); }
+    } catch (e) { /* 保持 fail-open */ }
+    renderRoleChip();
+    if (state.overview) doRefresh();   // 角色表就绪后重渲染页面，让权限守卫生效
+    window.dispatchEvent(new CustomEvent('app:roles'));
+  }
+
+  function renderRoleChip() {
+    const r = roleInfo();
+    const ava = $('#roleAva'), nm = $('#roleName'), ps = $('#rolePerson'), menu = $('#roleMenu');
+    if (!ava) return;
+    ava.textContent = r.avatar || '林';
+    nm.textContent = r.label;
+    ps.textContent = r.person;
+    if (!menu || !state.roles) return;
+    menu.innerHTML = state.roles.roles.map((x) =>
+      '<button class="role-item' + (x.id === state.role ? ' active' : '') + '" data-role-id="' + x.id + '">' +
+        '<span class="avatar role-item-ava">' + esc(x.avatar) + '</span>' +
+        '<span class="role-item-text"><b>' + esc(x.label) + ' · ' + esc(x.person) + '</b><i>' + esc(x.desc) + '</i></span>' +
+        (x.id === state.role ? '<span class="role-check">✓</span>' : '') +
+      '</button>').join('');
+  }
+
+  async function setRole(roleId) {
+    if (!state.roles || roleId === state.role) { const m = $('#roleMenu'); if (m) m.classList.remove('show'); return; }
+    const target = state.roles.roles.find((r) => r.id === roleId);
+    if (!target) return;
+    state.role = roleId;
+    localStorage.setItem('ecom_role', roleId);
+    const m = $('#roleMenu'); if (m) m.classList.remove('show');
+    renderRoleChip();
+    await doRefresh();
+    toast('已切换演示身份：' + target.label + ' · ' + target.person + '（' + target.desc + '）', 'info', 3200);
   }
 
   function fillTopbar(ov) {
@@ -195,6 +289,7 @@ window.App = (function () {
     else { el.className = 'pill-status warn'; el.innerHTML = '<i class="dot"></i>AI 规则兜底'; }
     const p = $('#navPeriod');
     if (p) p.innerHTML = '<i class="dot"></i>' + ov.date_range.min_date.slice(5) + '–' + ov.date_range.max_date.slice(5) + ' · 含双12';
+    guard($('#navEtl'), 'etl_run');
   }
 
   function autoUpgradeAi(ov, opts) {
@@ -268,7 +363,7 @@ window.App = (function () {
       }
     } catch (e) {
       closeEtlModal();
-      toast('ETL 失败：' + e.message, 'err', 6000);
+      toast(e.message || 'ETL 失败', 'err', 5000);
     } finally {
       state.busy = '';
       setBtn(btn, false);
@@ -286,7 +381,7 @@ window.App = (function () {
       const res = await api('/api/ai/attribute', { method: 'POST' });
       a = res.ai;
     } catch (e) {
-      toast('AI 归因失败：' + e.message, 'err');
+      toast(e.message || 'AI 归因失败', 'err', 5000);
     } finally {
       state.aiBusy = false;
       await doRefresh();
@@ -300,7 +395,7 @@ window.App = (function () {
     return a;
   }
 
-  /* ---------------- 全局：悬浮提示 ---------------- */
+  /* ---------------- 全局：悬浮提示 / 权限拦截 ---------------- */
   function bindTip() {
     const tip = document.createElement('div');
     tip.id = 'tip'; tip.className = 'tip';
@@ -329,11 +424,21 @@ window.App = (function () {
 
   bindTip();
 
+  // 权限守卫：捕获阶段拦截被置灰元素的点击/回车，只弹提示
+  document.addEventListener('click', (e) => {
+    const denied = e.target.closest ? e.target.closest('[data-denied]') : null;
+    if (!denied) return;
+    e.preventDefault();
+    e.stopPropagation();
+    toast(denied.dataset.denied, 'warn', 3200);
+  }, true);
+
   return {
-    $, $$, PLATFORM, PLATFORM_COLOR, DIFF_TYPE, CATEGORY, REVIEW, TRIGGER, SPARK, state,
+    $, $$, PLATFORM, PLATFORM_COLOR, DIFF_TYPE, CATEGORY, REVIEW, TRIGGER, AUDIT_ACTION, SPARK, state,
     esc, fmtMoney, fmt2, fmtAmt, fmtPct, fmtInt, fmtWan, niceMax, sleep, hasSymbol, isDirtyOrder, visibleSpace, deltaChip,
     api, toast, setBtn, mdLite, streamChat,
     mountNav, fillTopbar, autoUpgradeAi, onRefresh, doRefresh, runEtlFlow, runAi,
+    roleInfo, can, whyNot, guard, setRole,
     rawCell: function (v, dirty) {
       let s = String(v == null ? '' : v);
       if (dirty) {

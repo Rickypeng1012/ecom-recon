@@ -39,6 +39,8 @@
     state.ov = ov;
     state.diffs = res[1].items || [];
     A.fillTopbar(ov);
+    A.guard($('#btnAi'), 'ai_run');
+    A.guard($('#btnExportRecon'), 'export');
     renderStoreOptions(ov);
     renderChips();
     renderPills();

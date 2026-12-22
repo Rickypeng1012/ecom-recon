@@ -1,7 +1,7 @@
 # 星城影像器材 · Ecom Recon 财务对账中台
 
 > 天猫 / 抖音 / 亚马逊 3 个平台、5 家店铺：平台账单 × ERP 订单 × 银行回款 三方对账。
-> 多页 Web 产品（6 个页面）+ AI 对账助手（流式对话）+ 5 步 ETL（SQL 真执行）+ 平台结算单 + 差异工作台。
+> 多页 Web 产品（7 个页面）+ AI 对账助手（流式对话）+ 5 步 ETL（SQL 真执行）+ 平台结算单 + 差异工作台 + 轻量 RBAC / 审计日志 + 真实账单上传。
 > FastAPI + SQLite + 原生 JS/SVG（零 CDN），单容器 Docker，可一键部署 Render 免费层。
 
 ## 页面地图（真实路由，可直接发链接）
@@ -12,10 +12,11 @@
 | **对账工作台** | `/recon` | 7 类差异逐笔筛选（类型 chips / 平台 / 店铺 / 处理状态 / 仅需人工 / 搜索 / 4 种排序，筛选条件写进 URL）；**点任意行进入订单详情页** |
 | **订单 360°** | `/orders/TM-1003` | 金额对账（平台净结算 / ERP / 银行回款 / 差异条）· AI 归因（类别 / 根因 / 置信度 / 建议动作）+ **AI 深度解读（流式）** · 全链路追踪 ODS 原始行（¥ 千分位高亮）→ DWD 清洗后（rn=1/2）→ ERP & 回款 → ADS 结论 · 人工确认（确认 / 处理中 / 忽略 / 重置） |
 | **平台结算单** | `/statements` | 平台 × 店铺 × 半月周期 共 10 张结算单：单号 / 应结净额 / 已回款（进度条）/ 未回款 / 差异 / 状态（已结清 / 有差异 / 待回款）；可按上下半月切换；点行跳到该店铺差异 |
-| **数据管道** | `/data` | 五步流水线卡片 · 数据浏览（ODS 原始 87 行 / DWD 清洗后 85 行 / 拒收 2 行，橙色脏格式 & 黄色重复行）· 运行历史 · 日志 · **核心 SQL 现场执行**（4 条只读查询）· n8n 工作流 + 控制台回放 · API 一览 |
+| **数据管道** | `/data` | 五步流水线卡片 · 数据浏览（ODS 原始 87 行 / DWD 清洗后 85 行 / 拒收 2 行，橙色脏格式 & 黄色重复行）· 运行历史 · 日志 · **核心 SQL 现场执行**（4 条只读查询）· n8n 工作流 + 控制台回放 · API 一览 · **导入平台账单**（中文表头自动识别 → 追加批次 → 重算，可一键恢复演示数据） |
+| **权限与审计** | `/audit` | 角色 × 权限矩阵（4 角色 × 8 权限点，可一键切换身份）· 操作审计日志（时间 / 操作人 / 动作 / 对象 / 详情 / 状态变化，可按类筛选）· 生产 RBAC 落地说明 |
 | **AI 对账助手** | `/assistant` | 基于本期真实数据的流式对话：多轮追问、快捷提问、回答中的订单号自动变成可点链接、右侧「AI 能看到的数据」上下文面板、会话本地保存；无 Key 自动降级规则应答（同样流式） |
 
-顶栏全局：`AI 大模型 · 16/16` 状态、结算周期、**重新抽取**（5 段流水线动画弹窗 → 自动升级大模型归因 → 当前页自动刷新）。
+顶栏全局：`AI 大模型 · 16/16` 状态、结算周期、**重新抽取**（5 段流水线动画弹窗 → 自动升级大模型归因 → 当前页自动刷新）、**身份切换**（财务主管 林琳 / 财务专员 周舟 / 运营专员 陈默 / 只读审计 沈岚，演示态免登录，权限校验在服务端 403，前端只置灰提示）。
 
 ## 演示动线（照着走 6–8 分钟）
 
@@ -23,8 +24,9 @@
 2. **点 KPI「对账差异」→ `/recon`**（60s）：按类型/平台/店铺筛选 → 点 **TM-1003** 进详情页。
 3. **订单详情页**（2min）：金额对账 → 点「生成深度解读」让 AI 流式讲这笔 → 往下 ODS 原始行（`¥15,999.00` 带符号）→ DWD rn=1/2 → ERP/回款 → 人工确认「确认差异」（回驾驶舱健康度会 +1）。
 4. **`/statements`**（60s）：10 张结算单，应结 411,627.42 = 已回款 408,415.51 + 未回款 3,211.91；点「待回款」那行跳该店铺差异。
-5. **`/data`**（90s）：点「重新抽取」看流水线动画 → 数据浏览切 ODS / DWD / 拒收 → SQL 卡点「▶ 运行」现场出结果表 → 展开工程细节点「模拟 n8n Webhook」看控制台回放。
-6. **`/assistant`**（2min，高潮）：自动先问一句；再点「TM-1008 为什么退款了还在结算？」「按风险排序今天先处理哪三笔」「写一段发群里的对账日报」——回答里订单号可点回详情页。
+5. **`/data`**（90s）：点「重新抽取」看流水线动画 → 数据浏览切 ODS / DWD / 拒收 → SQL 卡点「▶ 运行」现场出结果表 → 下载示例账单并上传（中文表头自动识别、ODS 追加批次、差异变 19 笔，新订单 TM-8001 出现）→ 「恢复演示数据」回到 16 笔 → 展开工程细节点「模拟 n8n Webhook」看控制台回放。
+6. **`/audit`**（60s）：权限矩阵 → 点「切换为此身份 → 运营专员」→ 回工作台/详情页看按钮置灰、点击被拦 → curl 带 `X-Role: ops` 返回 403 → 看审计日志（谁把 TM-1003 从待处理改到已确认）。
+7. **`/assistant`**（2min，高潮）：自动先问一句；再点「TM-1008 为什么退款了还在结算？」「按风险排序今天先处理哪三笔」「写一段发群里的对账日报」——回答里订单号可点回详情页。
 
 ## 演示数据（固定种子 20261222，确定性可复现）
 
@@ -63,19 +65,24 @@ static/  index.html dashboard.js      → 驾驶舱 /
          recon.html recon.js          → 对账工作台 /recon
          order.html order.js          → 订单 360° /orders/{order_no}
          statements.html statements.js→ 平台结算单 /statements
-         data.html data.js            → 数据管道 /data
+         data.html data.js            → 数据管道 /data（含导入平台账单）
+         audit.html audit.js          → 权限与审计 /audit
          assistant.html assistant.js  → AI 助手 /assistant
          base.css base.js             → 设计系统 + 顶栏 + ETL 弹窗 + SSE 流式客户端 + 悬浮提示
 app/     main.py        FastAPI 路由（页面 + API）+ 口径/结算单汇总
          assistant.py   AI 助手：上下文组装（复用 main 口径）+ DeepSeek SSE 流式转发 + 规则兜底
          ai.py          LLM 差异归因：Pydantic 校验 + 3 次重试 + 规则兜底 + ai_runs 审计
+         rbac.py        轻量 RBAC：4 角色 × 8 权限点 + 服务端 403 + audit_events 审计
+         importer.py    平台账单导入：中文/英文表头别名映射、GBK/UTF-8、ODS 追加批次、备份与恢复
          etl.py         extract → clean（Decimal/校验/ROW_NUMBER 去重）→ load → reconcile → 指标 + 核心 SQL 常量
          seed.py        模拟数据（5 店铺、16 埋点、2 拒收、脏格式）
          db.py          SQLite 建表 / 轻量迁移（含 review_status、store）
-n8n/recon_webhook_workflow.json   tests/test_recon.py（7 个用例）   Dockerfile   render.yaml   .github/workflows/ci.yml
+n8n/recon_webhook_workflow.json   tests/test_recon.py（8 个用例） · docs/interview-notes.md（面试口述稿）   Dockerfile   render.yaml   .github/workflows/ci.yml
 ```
 
-**关键 API**：`/api/overview` · `/api/diffs?diff_type=&platform=&store=` · `/api/order/{order_no}` · `POST /api/diffs/{order_no}/review` · `/api/statements` · `/api/explorer` · `/api/runs` · `POST /api/etl/run` · `POST /api/ai/attribute` · `POST /api/assistant/chat`（SSE）· `POST /api/webhook/n8n` · `/api/sql` + `POST /api/sql/run` · `/api/diffs/export.csv` · `/healthz` · `/docs`
+**关键 API**：`/api/overview` · `/api/diffs?diff_type=&platform=&store=` · `/api/order/{order_no}` · `POST /api/diffs/{order_no}/review` · `/api/statements` · `/api/explorer` · `/api/runs` · `POST /api/etl/run` · `POST /api/ai/attribute` · `POST /api/assistant/chat`（SSE）· `POST /api/webhook/n8n` · `/api/sql` + `POST /api/sql/run` · `/api/diffs/export.csv` · `/api/roles` · `/api/audit` · `POST /api/upload/statement` · `GET /api/upload/sample` · `POST /api/upload/reset` · `/healthz` · `/docs`
+
+**权限模型（轻量 RBAC，演示态）**：请求头 `X-Role`（`lead` / `specialist` / `ops` / `auditor`，缺省 `lead`）→ 权限点（确认 / 忽略 / 处理中 / 重置 / 重跑 ETL / AI 归因 / 导出 / 导入账单）；写接口逐一手工校验，无权限返回 403；每个写操作写 `audit_events`（谁 / 角色 / 何时 / 对象 / 状态变化），订单详情页有操作时间线。完整角色矩阵与生产落地（SSO、user-role-permission、店铺级数据范围、审批流、独立审计库）见 `/audit` 页。
 
 ## AI 设计（两个能力、三层护栏）
 
@@ -90,7 +97,7 @@ python -m venv .venv && source .venv/Scripts/activate
 pip install -r requirements.txt
 cp .env.example .env        # 填 LLM_API_KEY（不填走规则兜底，全部功能仍可用）
 uvicorn app.main:app --port 8000
-pytest -q                   # 7 passed
+pytest -q                   # 8 passed
 ```
 
 **Render**：`New +` → **Blueprint** → 选仓库 → 自动读 `render.yaml`（Docker / Free / Singapore / `/healthz`）→ 填 `LLM_API_KEY` → Apply。免费实例 15 分钟休眠，**面试前 5 分钟先打开预热**；冷启动自动 seed + ETL。
