@@ -712,8 +712,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   .page-head{align-items:flex-start;gap:10px;margin-bottom:12px}
   .page-head h1{font-size:20px}
   .page-head p{font-size:12px;line-height:1.55}
-  .page-actions{width:100%;gap:6px}
-  .page-actions .btn{flex:1 1 auto;justify-content:center;padding:9px 10px;font-size:12.5px}
+  .page-actions{gap:6px}
+  .page-actions .btn{flex:0 0 auto;justify-content:center;padding:8px 11px;font-size:12.5px}
   .page-actions .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
   .page-actions .seg::-webkit-scrollbar{display:none}
   .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
