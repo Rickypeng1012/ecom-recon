@@ -6,23 +6,23 @@ window.App = (function () {
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 
   const PLATFORM = { tmall: '天猫', douyin: '抖音', amazon: '亚马逊' };
-  const PLATFORM_COLOR = { tmall: '#e02424', douyin: '#0ea5e9', amazon: '#f59e0b' };
+  const PLATFORM_COLOR = { tmall: '#c02626', douyin: '#0e7490', amazon: '#b45309' };
   const DIFF_TYPE = {
-    DUPLICATE_SETTLEMENT: { label: '重复结算', color: '#dc2626', desc: '同一订单在账单中出现多行（ROW_NUMBER rn>1）' },
-    REFUND_STILL_SETTLED: { label: '已退款仍结算', color: '#d97706', desc: 'ERP 已退款，但平台仍按原净额结算' },
-    MISSING_IN_ERP: { label: '平台有·ERP无单', color: '#7c3aed', desc: '平台已结算，ERP 中查无此单（反连接）' },
-    AMOUNT_MISMATCH: { label: '销售金额不符', color: '#2563eb', desc: '平台成交额与 ERP 销售额不一致' },
-    MISSING_PAYOUT: { label: '平台已结·回款未到', color: '#0891b2', desc: '平台已结算，银行流水无对应回款' },
-    PAYOUT_MISMATCH: { label: '回款金额不符', color: '#ea580c', desc: '银行回款小于平台净结算' },
-    ERP_ONLY: { label: 'ERP有单·平台无结算', color: '#64748b', desc: 'ERP 有已结算订单，平台账单无记录' },
+    DUPLICATE_SETTLEMENT: { label: '重复结算', color: '#c02626', desc: '同一订单在账单中出现多行（ROW_NUMBER rn>1）' },
+    REFUND_STILL_SETTLED: { label: '已退款仍结算', color: '#b45309', desc: 'ERP 已退款，但平台仍按原净额结算' },
+    MISSING_IN_ERP: { label: '平台有·ERP无单', color: '#1f4fd8', desc: '平台已结算，ERP 中查无此单（反连接）' },
+    AMOUNT_MISMATCH: { label: '销售金额不符', color: '#0f766e', desc: '平台成交额与 ERP 销售额不一致' },
+    MISSING_PAYOUT: { label: '平台已结·回款未到', color: '#7c5cbf', desc: '平台已结算，银行流水无对应回款' },
+    PAYOUT_MISMATCH: { label: '回款金额不符', color: '#c2410c', desc: '银行回款小于平台净结算' },
+    ERP_ONLY: { label: 'ERP有单·平台无结算', color: '#5b6474', desc: 'ERP 有已结算订单，平台账单无记录' },
   };
   const CATEGORY = {
-    DUPLICATE_CHARGE: { label: '重复计费', color: '#dc2626' },
-    REFUND_TIMING: { label: '退款未冲回', color: '#d97706' },
-    ORDER_SYNC: { label: '订单未同步', color: '#7c3aed' },
-    AMOUNT_DISCREPANCY: { label: '金额口径', color: '#2563eb' },
-    PAYOUT_TIMING: { label: '回款时点', color: '#0891b2' },
-    BANK_FEE: { label: '手续费/汇损', color: '#ea580c' },
+    DUPLICATE_CHARGE: { label: '重复计费', color: '#c02626' },
+    REFUND_TIMING: { label: '退款未冲回', color: '#b45309' },
+    ORDER_SYNC: { label: '订单未同步', color: '#7c5cbf' },
+    AMOUNT_DISCREPANCY: { label: '金额口径', color: '#1f4fd8' },
+    PAYOUT_TIMING: { label: '回款时点', color: '#0e7490' },
+    BANK_FEE: { label: '手续费/汇损', color: '#c2410c' },
   };
   const REVIEW = {
     open: { label: '待处理', cls: 'chip-warn' },

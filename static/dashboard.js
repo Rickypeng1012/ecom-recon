@@ -69,7 +69,7 @@
       const ys = (v) => T + ph - ph * v / max;
       for (let k = 0; k <= 4; k++) {
         const y = T + ph * k / 4, val = max * (1 - k / 4);
-        s += '<line x1="' + L + '" y1="' + y + '" x2="' + (W - R) + '" y2="' + y + '" stroke="#eef2f7"/>';
+        s += '<line x1="' + L + '" y1="' + y + '" x2="' + (W - R) + '" y2="' + y + '" stroke="#e9edf3"/>';
         s += '<text x="' + (L - 8) + '" y="' + (y + 4) + '" text-anchor="end" class="ax">' + Math.round(val) + '</text>';
       }
       if (promoIdx >= 0) s += '<line x1="' + xs(promoIdx).toFixed(1) + '" y1="' + T + '" x2="' + xs(promoIdx).toFixed(1) + '" y2="' + (T + ph) + '" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4 4"/><text x="' + (xs(promoIdx) + 6).toFixed(1) + '" y="' + (T + 10) + '" class="ax" style="fill:#b45309;font-weight:600">双12大促</text>';
@@ -77,17 +77,16 @@
       data.forEach((d, i) => {
         const x = xs(i) - bw / 2, y = ys(d.orders), h = Math.max(1.5, T + ph - y);
         const tip = d.date + '\n订单量 ' + d.orders + ' 单\nGMV ' + fmtMoney(d.gmv) + '\n净结算 ' + fmtMoney(d.net_settlement);
-        s += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="3.5" fill="#6366f1" opacity="0.9" data-tip="' + esc(tip) + '"/>';
+        s += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="0" fill="#1f4fd8" data-tip="' + esc(tip) + '"/>';
       });
       s += xLabels(T + ph);
       return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img">' + s + '</svg>';
     }
     const max = niceMax(Math.max.apply(null, data.map((d) => Math.max(d.gmv, d.net_settlement))) * 1.06);
     const ys = (v) => T + ph - ph * v / max;
-    s += '<defs><linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2563eb" stop-opacity="0.22"/><stop offset="1" stop-color="#2563eb" stop-opacity="0.015"/></linearGradient></defs>';
     for (let k = 0; k <= 4; k++) {
       const y = T + ph * k / 4, val = max * (1 - k / 4);
-      s += '<line x1="' + L + '" y1="' + y + '" x2="' + (W - R) + '" y2="' + y + '" stroke="#eef2f7" stroke-width="1"/>';
+      s += '<line x1="' + L + '" y1="' + y + '" x2="' + (W - R) + '" y2="' + y + '" stroke="#e9edf3" stroke-width="1"/>';
       s += '<text x="' + (L - 8) + '" y="' + (y + 4) + '" text-anchor="end" class="ax">' + fmtWan(val) + '</text>';
     }
     if (promoIdx >= 0) {
@@ -99,13 +98,13 @@
     let area = 'M' + xs(0).toFixed(1) + ',' + (T + ph);
     data.forEach((d, i) => { area += ' L' + xs(i).toFixed(1) + ',' + ys(d.gmv).toFixed(1); });
     area += ' L' + xs(data.length - 1).toFixed(1) + ',' + (T + ph) + ' Z';
-    s += '<path d="' + area + '" fill="url(#gArea)"/>';
-    s += '<polyline points="' + nPts + '" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="1 0"/>';
-    s += '<polyline points="' + gPts + '" fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>';
+    s += '<path d="' + area + '" fill="#1f4fd8" fill-opacity="0.07"/>';
+    s += '<polyline points="' + nPts + '" fill="none" stroke="#0f766e" stroke-width="1.6" stroke-linejoin="miter" stroke-dasharray="5 3"/>';
+    s += '<polyline points="' + gPts + '" fill="none" stroke="#1f4fd8" stroke-width="2" stroke-linejoin="miter"/>';
     data.forEach((d, i) => {
       const tip = d.date + '\nGMV  ' + fmtMoney(d.gmv) + '\n净结算 ' + fmtMoney(d.net_settlement) + '\n订单 ' + d.orders + ' 单';
-      s += '<circle cx="' + xs(i).toFixed(1) + '" cy="' + ys(d.gmv).toFixed(1) + '" r="3" fill="#fff" stroke="#2563eb" stroke-width="2" data-tip="' + esc(tip) + '"/>';
-      s += '<circle cx="' + xs(i).toFixed(1) + '" cy="' + ys(d.net_settlement).toFixed(1) + '" r="2.4" fill="#0d9488" data-tip="' + esc(tip) + '"/>';
+      s += '<circle cx="' + xs(i).toFixed(1) + '" cy="' + ys(d.gmv).toFixed(1) + '" r="3" fill="#fff" stroke="#1f4fd8" stroke-width="1.8" data-tip="' + esc(tip) + '"/>';
+      s += '<circle cx="' + xs(i).toFixed(1) + '" cy="' + ys(d.net_settlement).toFixed(1) + '" r="2.2" fill="#0f766e" data-tip="' + esc(tip) + '"/>';
     });
     s += xLabels(T + ph);
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img">' + s + '</svg>';
@@ -127,8 +126,8 @@
       s += '<g class="hit" data-tip="' + esc(tip) + '" onclick="location.href=\'/recon?type=' + it.diff_type + '\'">';
       s += '<rect x="0" y="' + y + '" width="' + W + '" height="' + rowH + '" fill="transparent"/>';
       s += '<text x="' + (bx - 8) + '" y="' + (y + 17) + '" text-anchor="end" class="axl">' + esc(meta.label) + '</text>';
-      s += '<rect x="' + bx + '" y="' + (y + 6) + '" width="' + bw + '" height="14" rx="4" fill="#f1f5f9"/>';
-      s += '<rect x="' + bx + '" y="' + (y + 6) + '" width="' + w.toFixed(1) + '" height="14" rx="4" fill="' + meta.color + '"/>';
+      s += '<rect x="' + bx + '" y="' + (y + 6) + '" width="' + bw + '" height="14" rx="0" fill="#e9edf3"/>';
+      s += '<rect x="' + bx + '" y="' + (y + 6) + '" width="' + w.toFixed(1) + '" height="14" rx="0" fill="' + meta.color + '"/>';
       const amtTxt = it.amount_cny >= 10000 ? fmtWan(it.amount_cny) : '¥' + Math.round(it.amount_cny).toLocaleString('zh-CN');
       s += '<text x="' + tx + '" y="' + (y + 18) + '" class="ax">' + it.count + ' 笔 · ' + amtTxt + '</text>';
       s += '</g>';
@@ -139,8 +138,8 @@
   function renderCharts(ov) {
     $('#chartDaily').innerHTML = chartDaily(ov.daily, state.metric, ov.promo_date);
     $('#dailyLegend').innerHTML = state.metric === 'orders'
-      ? '<span><i style="background:#6366f1"></i>每日订单量（去重后）</span>'
-      : '<span><i style="background:#2563eb"></i>GMV</span><span><i style="background:#0d9488"></i>净结算</span><span class="hint">虚线 = 12-12 双 12 大促</span>';
+      ? '<span><i style="background:#1f4fd8"></i>每日订单量（去重后）</span>'
+      : '<span><i style="background:#1f4fd8"></i>GMV</span><span><i style="background:#0f766e"></i>净结算</span><span class="hint">虚线 = 12-12 双 12 大促</span>';
     $('#chartTypes').innerHTML = chartTypes(ov.diff_types);
   }
 
@@ -194,16 +193,16 @@
     const r = 50, c = 2 * Math.PI * r;
     const rate = Math.max(0, Math.min(1, k.match_rate || 0));
     const ring = '<div style="position:relative;width:124px;height:124px;flex:none"><svg width="124" height="124" viewBox="0 0 124 124">' +
-      '<circle cx="62" cy="62" r="' + r + '" fill="none" stroke="#eef2f7" stroke-width="11"/>' +
-      '<circle cx="62" cy="62" r="' + r + '" fill="none" stroke="url(#ringGrad)" stroke-width="11" stroke-linecap="round" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + (c * (1 - rate)).toFixed(1) + '" transform="rotate(-90 62 62)"/>' +
-      '<defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#0d9488"/></linearGradient></defs></svg>' +
+      '<circle cx="62" cy="62" r="' + r + '" fill="none" stroke="#e9edf3" stroke-width="11"/>' +
+      '<circle cx="62" cy="62" r="' + r + '" fill="none" stroke="#0f7a5a" stroke-width="11" stroke-linecap="butt" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + (c * (1 - rate)).toFixed(1) + '" transform="rotate(-90 62 62)"/>' +
+      '</svg>' +
       '<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"><div style="font-size:23px;font-weight:700;letter-spacing:-.5px">' + fmtPct(k.match_rate) + '</div><div class="mini">对账一致率</div></div></div>';
     const rows = [
-      ['#059669', '无差异订单', k.matched_orders + ' 单 / ' + k.orders + ' 单'],
-      ['#dc2626', '差异订单', k.diff_count + ' 笔 · ' + fmtMoney(k.diff_amount_cny)],
-      ['#d97706', '需人工复核', k.need_human + ' 笔'],
-      ['#2563eb', '已确认 / 已忽略', k.review_confirmed + ' / ' + k.review_ignored],
-      ['#7c3aed', 'AI 归因引擎', ai.mode === 'llm' ? (ai.model + ' · ' + ai.latency_ms + ' ms') : '规则引擎兜底'],
+      ['#0f7a5a', '无差异订单', k.matched_orders + ' 单 / ' + k.orders + ' 单'],
+      ['#c02626', '差异订单', k.diff_count + ' 笔 · ' + fmtMoney(k.diff_amount_cny)],
+      ['#b45309', '需人工复核', k.need_human + ' 笔'],
+      ['#1f4fd8', '已确认 / 已忽略', k.review_confirmed + ' / ' + k.review_ignored],
+      ['#0e1320', 'AI 归因引擎', ai.mode === 'llm' ? (ai.model + ' · ' + ai.latency_ms + ' ms') : '规则引擎兜底'],
     ].map((x) => '<div class="health-row"><span class="hl"><i style="background:' + x[0] + '"></i>' + x[1] + '</span><span class="hv">' + x[2] + '</span></div>').join('');
     $('#healthPanel').innerHTML = '<div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">' + ring + '<div style="flex:1;min-width:220px">' + rows + '</div></div>';
   }
@@ -212,7 +211,7 @@
   const BRIEF_PROMPT = '请写一段「本期对账简报」，可以直接发到财务群里。要求：120 字以内；包含 GMV、净结算、毛利率、对账一致率、差异笔数与金额、最值得关注的一笔差异（写订单号），以及今天的第一动作。用短段落，不要分点。';
 
   function renderBrief(text, streaming) {
-    $('#briefBody').innerHTML = A.mdLite(text) + (streaming ? '<span class="typing"></span>' : '');
+    $('#briefBody').innerHTML = (text ? A.mdLite(text) : (streaming ? '<span class="brief-wait">正在汇总本期 KPI、平台表现与重点差异…</span>' : '')) + (streaming ? '<span class="typing"></span>' : '');
   }
 
   async function generateBrief(force) {

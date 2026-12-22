@@ -381,20 +381,20 @@ def page_qr(request: Request, url: str | None = Query(default=None, description=
 <title>扫码打开 · 星城影像 Ecom Recon</title>
 <style>
 *{{box-sizing:border-box}}
-body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 10% -10%,#e0e7ff 0%,transparent 55%),radial-gradient(900px 500px at 100% 110%,#ede9fe 0%,transparent 55%),#f6f8fc;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#0f172a;padding:24px}}
-.card{{background:#fff;border:1px solid #e6ebf3;border-radius:24px;box-shadow:0 40px 90px -40px rgba(15,23,42,.35);padding:30px 32px 26px;max-width:520px;width:100%;text-align:center}}
-.brand{{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:6px}}
-.logo{{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#2563eb,#4f46e5 55%,#7c3aed);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;box-shadow:0 10px 22px -10px rgba(79,70,229,.7)}}
-.brand b{{font-size:17px;letter-spacing:.2px}}
-.sub{{font-size:12.5px;color:#64748b;margin:0 0 18px}}
-.qr{{display:inline-block;padding:14px;border-radius:20px;border:1px solid #e6ebf3;background:#fff;box-shadow:0 18px 40px -26px rgba(15,23,42,.45)}}
-.qr svg{{display:block;width:min(300px,64vw);height:auto}}
-.link{{margin:16px 0 0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:#334155;word-break:break-all;background:#f8fafc;border:1px solid #e6ebf3;border-radius:12px;padding:10px 12px}}
-.hint{{font-size:12px;color:#64748b;line-height:1.7;margin:14px 0 0}}
-.row{{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}}
-.btn{{appearance:none;border:1px solid #e2e8f0;background:#fff;color:#1e293b;border-radius:11px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;font-family:inherit}}
-.btn.primary{{background:#2563eb;border-color:#2563eb;color:#fff;box-shadow:0 10px 22px -12px rgba(37,99,235,.8)}}
-.foot{{font-size:11.5px;color:#94a3b8;margin-top:16px}}
+body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f2f4f7;font-family:"Inter","Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#0e1320;padding:24px}}
+.card{{background:#fff;border:1px solid #dce2ea;border-top:3px solid #0e1320;border-radius:4px;padding:28px 30px 24px;max-width:500px;width:100%;text-align:center}}
+.brand{{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:8px}}
+.logo{{width:34px;height:34px;border-radius:3px;background:#0e1320;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;font-family:ui-monospace,Menlo,Consolas,monospace}}
+.brand b{{font-size:16px;letter-spacing:.02em}}
+.sub{{font-size:12.5px;color:#5d6676;margin:0 0 18px}}
+.qr{{display:inline-block;padding:14px;border-radius:3px;border:1px solid #dce2ea;background:#fff}}
+.qr svg{{display:block;width:min(280px,62vw);height:auto}}
+.link{{margin:16px 0 0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:#1a2230;word-break:break-all;background:#f7f8fa;border:1px solid #dce2ea;border-radius:3px;padding:10px 12px;text-align:left}}
+.hint{{font-size:12px;color:#5d6676;line-height:1.7;margin:14px 0 0}}
+.row{{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:18px}}
+.btn{{appearance:none;border:1px solid #dce2ea;background:#fff;color:#1a2230;border-radius:4px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;font-family:inherit}}
+.btn.primary{{background:#1f4fd8;border-color:#1f4fd8;color:#fff}}
+.foot{{font-size:11px;color:#8a93a3;margin-top:16px;letter-spacing:.02em}}
 </style></head><body>
 <div class="card">
   <div class="brand"><span class="logo">星</span><b>星城影像 · Ecom Recon</b></div>
