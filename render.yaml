@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: ecom-recon-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: LLM_API_KEY      # 不填也能跑：自动降级为规则引擎
+        sync: false
+      - key: LLM_BASE_URL
+        value: https://api.deepseek.com/v1
+      - key: LLM_MODEL
+        value: deepseek-chat

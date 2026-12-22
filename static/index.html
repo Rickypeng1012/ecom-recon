@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>电商多平台核算与对账台 · Ecom Recon</title>
+<style>
+:root{
+  --bg:#f3f5f9; --card:#ffffff; --border:#e5e9f0; --border-2:#eef2f7;
+  --text:#0f172a; --muted:#64748b; --faint:#94a3b8;
+  --blue:#2563eb; --blue-soft:#eff6ff; --teal:#0d9488; --amber:#d97706; --red:#dc2626; --green:#059669;
+  --radius:14px; --shadow:0 1px 2px rgba(15,23,42,.04), 0 1px 3px rgba(15,23,42,.04);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:"Inter","PingFang SC","Microsoft YaHei","Segoe UI",system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1320px;margin:0 auto;padding:22px 24px 56px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.brand{display:flex;gap:12px;align-items:center}
+.logo{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#1d4ed8,#0ea5e9);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;letter-spacing:.5px;flex:none}
+h1{font-size:20px;margin:0;font-weight:650;letter-spacing:-.2px}
+.brand p{margin:2px 0 0;color:var(--muted);font-size:12.5px}
+.badges{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:#fff;border:1px solid var(--border);font-size:12px;color:#334155;font-weight:500;box-shadow:var(--shadow);white-space:nowrap}
+.badge .dot{width:7px;height:7px;border-radius:50%;background:var(--faint);display:inline-block;flex:none}
+.badge-ai.ok{border-color:#bbf7d0;background:#f0fdf4;color:#166534}.badge-ai.ok .dot{background:var(--green)}
+.badge-ai.warn{border-color:#fde68a;background:#fffbeb;color:#92400e}.badge-ai.warn .dot{background:var(--amber)}
+.badge-ai.busy{border-color:#bfdbfe;background:#eff6ff;color:#1d4ed8}.badge-ai.busy .dot{background:var(--blue);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow)}
+.card h3{margin:0 0 10px;font-size:13.5px;font-weight:600;color:#1e293b;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.card h3 .hint{font-weight:400;font-size:12px;color:var(--faint)}
+.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.actions .spacer{flex:1}
+.actions .tip{font-size:12px;color:var(--faint)}
+.btn{appearance:none;border:1px solid transparent;border-radius:10px;padding:9px 15px;font-size:13px;font-weight:550;cursor:pointer;display:inline-flex;align-items:center;gap:7px;font-family:inherit;transition:background .15s,border-color .15s,opacity .15s;text-decoration:none;line-height:1.3;white-space:nowrap}
+.btn-primary{background:var(--blue);color:#fff}.btn-primary:hover{background:#1d4ed8}
+.btn-secondary{background:#fff;border-color:var(--border);color:#1e293b}.btn-secondary:hover{border-color:#cbd5e1;background:#f8fafc}
+.btn-ghost{background:transparent;border-color:var(--border);color:var(--muted)}.btn-ghost:hover{color:#1e293b;border-color:#cbd5e1;background:#fff}
+.btn[disabled]{opacity:.65;cursor:not-allowed}
+.btn .spin{width:12px;height:12px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:rot .7s linear infinite;display:inline-block;flex:none}
+.btn-secondary .spin,.btn-ghost .spin{border-color:#cbd5e1;border-top-color:#334155}
+@keyframes rot{to{transform:rotate(360deg)}}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:12px}
+.kpi{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:13px 15px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.kpi-label{font-size:12px;color:var(--muted)}
+.kpi-value{font-size:21px;font-weight:650;letter-spacing:-.4px;margin:4px 0 2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi-sub{font-size:11.5px;color:var(--faint)}
+.kpi.warn .kpi-value{color:var(--red)}.kpi.warn::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--red)}
+.kpi.good .kpi-value{color:var(--green)}.kpi.good::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--green)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.mt{margin-top:12px}
+.chart{width:100%}
+.chart svg{display:block;width:100%;height:auto}
+.chart text{font-family:inherit}
+.chart text.ax{font-size:11px;fill:#94a3b8}
+.chart text.axl{font-size:12px;fill:#334155;font-weight:600}
+.chart text.val{font-size:11px;fill:#475569;font-weight:600}
+.legend{display:inline-flex;gap:12px;margin-left:auto;font-size:11.5px;color:var(--muted);font-weight:400}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.defs{margin:0;display:flex;flex-direction:column;gap:7px}
+.defs div{display:flex;gap:10px;font-size:12.5px}
+.defs dt{flex:none;width:100px;color:var(--muted);font-weight:550;white-space:nowrap}
+.defs dd{margin:0;color:#334155}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 12px}
+select,input[type=search]{font-family:inherit;font-size:12.5px;padding:7px 10px;border:1px solid var(--border);border-radius:9px;background:#fff;color:#1e293b;outline:none}
+input[type=search]{min-width:190px}
+select:focus,input:focus{border-color:#93c5fd;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+.summary{margin-left:auto;font-size:12px;color:var(--muted)}.summary b{color:#1e293b}
+.tableWrap{overflow-x:auto;border:1px solid var(--border-2);border-radius:10px}
+table.diff{width:100%;border-collapse:collapse;font-size:12.5px;min-width:1120px}
+table.diff th{position:sticky;top:0;background:#f8fafc;color:var(--muted);font-weight:550;font-size:11.5px;text-align:left;padding:9px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
+table.diff td{padding:10px;border-bottom:1px solid var(--border-2);vertical-align:top}
+table.diff tr:last-child td{border-bottom:none}
+table.diff tr:hover td{background:#fafbfc}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mono{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:12px;white-space:nowrap}
+.strong{font-weight:650;color:var(--red)}
+.ai-cell{max-width:260px}
+.ai-cell .cause{color:#475569;font-size:12px;line-height:1.5;margin-top:4px}
+.mini{font-size:11px;color:var(--faint);margin-top:2px;font-weight:400}
+.plat{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.plat i{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:550;background:#eef2f7;color:#334155;white-space:nowrap}
+.chip-warn{background:#fef3c7;color:#92400e}.chip-gray{background:#f1f5f9;color:#64748b}.chip-ok{background:#dcfce7;color:#166534}
+.step{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px dashed var(--border-2)}
+.step-dot{width:22px;height:22px;border-radius:50%;background:var(--blue-soft);color:var(--blue);font-size:11px;font-weight:650;display:flex;align-items:center;justify-content:center;flex:none;margin-top:1px}
+.step-body{flex:1;min-width:0}
+.step-title{font-size:12.5px;font-weight:550}
+.step-meta{font-size:11.5px;color:var(--faint);word-break:break-word}
+.step-time{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.run-total{margin-top:10px;font-size:12px;color:var(--muted);background:#f8fafc;border-radius:9px;padding:8px 10px}
+.mini-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}
+.mini-table th{text-align:left;color:var(--muted);font-weight:550;font-size:11px;padding:5px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+.mini-table td{padding:6px 8px;border-bottom:1px solid var(--border-2);vertical-align:top}
+.mini-table .raw{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:var(--muted);max-width:330px;word-break:break-all}
+.sqlGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+details.sql{border:1px solid var(--border);border-radius:10px;background:#fbfcfe;overflow:hidden}
+details.sql summary{cursor:pointer;padding:10px 12px;font-size:12.5px;font-weight:550;color:#1e293b;list-style:none;display:flex;align-items:center;gap:8px}
+details.sql summary::before{content:'▸';color:var(--faint);font-size:11px;transition:transform .15s}
+details.sql[open] summary::before{transform:rotate(90deg)}
+details.sql summary::-webkit-details-marker{display:none}
+details.sql pre{margin:0;padding:12px;border-top:1px solid var(--border-2);font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:11.5px;line-height:1.6;color:#334155;overflow:auto;max-height:260px;background:#f8fafc}
+.empty{color:var(--faint);font-size:12.5px;padding:14px 0;text-align:center}
+.foot{color:var(--faint);font-size:11.5px;margin:22px 2px 0;text-align:center}
+#toasts{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:50;max-width:440px}
+.toast{background:#0f172a;color:#f8fafc;padding:10px 14px;border-radius:10px;font-size:12.5px;box-shadow:0 8px 24px rgba(15,23,42,.22);animation:up .25s ease;line-height:1.5}
+.toast.ok{background:#065f46}.toast.warn{background:#92400e}.toast.err{background:#991b1b}
+.toast.out{opacity:0;transform:translateY(6px);transition:all .35s}
+@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media(max-width:1180px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:980px){.grid2,.sqlGrid{grid-template-columns:1fr}}
+@media(max-width:640px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.wrap{padding:14px 12px 40px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="logo">ER</div>
+      <div>
+        <h1>电商多平台核算与对账台</h1>
+        <p>天猫 · 抖音 · 亚马逊 ｜ 平台账单 × ERP 订单 × 银行回款 三方对账 · ODS → DWD → DWS → ADS</p>
+      </div>
+    </div>
+    <div class="badges">
+      <span class="badge badge-ai" id="badgeAi"><i class="dot"></i>AI 归因：加载中…</span>
+      <span class="badge" id="badgeDate"><i class="dot"></i>数据日期 —</span>
+      <span class="badge" id="badgeEtl"><i class="dot"></i>ETL —</span>
+    </div>
+  </header>
+
+  <section class="card actions">
+    <button class="btn btn-primary" id="btnEtl">重新抽取 &amp; 核算</button>
+    <button class="btn btn-secondary" id="btnAi">AI 归因</button>
+    <button class="btn btn-ghost" id="btnWebhook">模拟 n8n Webhook 触发</button>
+    <a class="btn btn-ghost" href="/api/diffs/export.csv" download>导出差异 CSV</a>
+    <span class="spacer"></span>
+    <a class="btn btn-ghost" href="/docs" target="_blank" rel="noopener">接口文档 /docs</a>
+    <span class="tip">n8n 工作流见仓库 n8n/recon_webhook_workflow.json</span>
+  </section>
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="grid2">
+    <div class="card">
+      <h3>每日 GMV vs 净结算（CNY）<span class="legend"><span><i style="background:#2563eb"></i>GMV</span><span><i style="background:#0d9488"></i>净结算</span></span></h3>
+      <div class="chart" id="chartDaily"></div>
+    </div>
+    <div class="card">
+      <h3>各平台 GMV vs 净结算（CNY）<span class="legend"><span><i style="background:#2563eb"></i>GMV</span><span><i style="background:#0d9488"></i>净结算</span></span></h3>
+      <div class="chart" id="chartPlatform"></div>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h3>差异类型分布<span class="hint">按差异金额(CNY)排序</span></h3>
+      <div class="chart" id="chartTypes"></div>
+    </div>
+    <div class="card">
+      <h3>核心口径<span class="hint">面试必背</span></h3>
+      <dl class="defs">
+        <div><dt>GMV</dt><dd>Σ 去重后账单成交金额（统一折算 CNY）</dd></div>
+        <div><dt>净结算</dt><dd>成交 − 佣金 − 推广费 − 退款</dd></div>
+        <div><dt>商品成本</dt><dd>Σ（成本 + 运费），仅统计 ERP 状态为 SETTLED 且平台有结算的订单</dd></div>
+        <div><dt>毛利 / 毛利率</dt><dd>净结算 − 商品成本；毛利率 = 毛利 ÷ 净结算</dd></div>
+        <div><dt>对账一致率</dt><dd>无差异订单数 ÷ 去重后账单订单数（67 / 82 = 81.7%）</dd></div>
+        <div><dt>差异金额(CNY)</dt><dd>原币差额 × 固定汇率（CNY 1.0，USD 7.10）</dd></div>
+        <div><dt>去重</dt><dd>ROW_NUMBER() OVER (PARTITION BY platform, order_no)，rn &gt; 1 记为重复结算</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="card mt">
+    <h3>差异明细<span class="hint">每条差异可下钻到订单号 · 归因来自大模型或规则引擎</span></h3>
+    <div class="filters">
+      <select id="fType"><option value="">全部差异类型</option></select>
+      <select id="fPlatform"><option value="">全部平台</option><option value="tmall">天猫</option><option value="douyin">抖音</option><option value="amazon">亚马逊</option></select>
+      <input type="search" id="fQ" placeholder="搜索订单号 / 明细…">
+      <span class="summary" id="diffSummary"></span>
+    </div>
+    <div class="tableWrap">
+      <table class="diff">
+        <thead>
+          <tr>
+            <th>订单号</th><th>平台</th><th>差异类型 / 明细</th><th>币种</th>
+            <th class="num">平台净结算</th><th class="num">ERP 金额</th><th class="num">银行回款</th><th class="num">差异金额(CNY)</th>
+            <th>AI 归因 · 根因</th><th>建议动作</th><th class="num">置信度</th><th>人工</th>
+          </tr>
+        </thead>
+        <tbody id="diffBody"><tr><td colspan="12" class="empty">加载中…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h3>ETL 运行日志<span class="hint">最近一次</span></h3>
+      <div id="runSteps"></div>
+      <div id="runHistory"></div>
+    </div>
+    <div class="card">
+      <h3>数据质量 · 拒收明细<span class="hint">校验失败的原始行</span></h3>
+      <div id="rejects"></div>
+    </div>
+  </section>
+
+  <section class="card mt">
+    <h3>核心 SQL<span class="hint">页面展示的即后端实际执行的语句（SQLite）</span></h3>
+    <div class="sqlGrid" id="sqlPanel"><div class="empty">加载中…</div></div>
+  </section>
+
+  <p class="foot">Ecom Recon Demo · 固定随机种子 20261222 可复现 · FastAPI + SQLite + 单页原生 JS/SVG（零 CDN）· 归因：LLM 结构化输出 + Pydantic 校验 + 重试 + 规则兜底</p>
+</div>
+<div id="toasts"></div>
+
+<script>
+const state = { overview: null, diffs: [], runs: [], sql: [], filter: { type: '', platform: '', q: '' }, busy: '', aiBusy: false, autoAiDone: false };
+
+const $ = (sel) => document.querySelector(sel);
+
+const PLATFORM = { tmall: '天猫', douyin: '抖音', amazon: '亚马逊' };
+const PLATFORM_COLOR = { tmall: '#e02424', douyin: '#0ea5e9', amazon: '#f59e0b' };
+const DIFF_TYPE = {
+  DUPLICATE_SETTLEMENT: { label: '重复结算', color: '#dc2626' },
+  REFUND_STILL_SETTLED: { label: '已退款仍结算', color: '#d97706' },
+  MISSING_IN_ERP: { label: '平台有·ERP无单', color: '#7c3aed' },
+  AMOUNT_MISMATCH: { label: '销售金额不符', color: '#2563eb' },
+  MISSING_PAYOUT: { label: '平台已结·回款未到', color: '#0891b2' },
+  PAYOUT_MISMATCH: { label: '回款金额不符', color: '#ea580c' },
+  ERP_ONLY: { label: 'ERP有单·平台无结算', color: '#64748b' },
+};
+const CATEGORY = {
+  DUPLICATE_CHARGE: { label: '重复计费', color: '#dc2626' },
+  REFUND_TIMING: { label: '退款未冲回', color: '#d97706' },
+  ORDER_SYNC: { label: '订单未同步', color: '#7c3aed' },
+  AMOUNT_DISCREPANCY: { label: '金额口径', color: '#2563eb' },
+  PAYOUT_TIMING: { label: '回款时点', color: '#0891b2' },
+  BANK_FEE: { label: '手续费/汇损', color: '#ea580c' },
+};
+const TRIGGER = { manual: '手动', startup: '冷启动', n8n: 'n8n Webhook', cli: 'CLI', test: '测试' };
+
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtMoney = (n, digits = 2) => (n == null ? '—' : '¥' + Number(n).toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits }));
+const fmtAmt = (n, cur) => (n == null ? '—' : (cur === 'USD' ? '$' : '¥') + Number(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const fmtPct = (x, d = 1) => (x == null ? '—' : (Number(x) * 100).toFixed(d) + '%');
+const fmtWan = (v) => {
+  v = Number(v) || 0;
+  if (Math.abs(v) >= 10000) { const w = v / 10000; return (Math.abs(w) >= 10 ? w.toFixed(0) : w.toFixed(1)) + '万'; }
+  return Math.round(v).toLocaleString('zh-CN');
+};
+const niceMax = (v) => {
+  if (!(v > 0)) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  const n = v / p;
+  let m; if (n <= 1) m = 1; else if (n <= 2) m = 2; else if (n <= 2.5) m = 2.5; else if (n <= 5) m = 5; else m = 10;
+  return m * p;
+};
+
+async function api(path, opts) {
+  opts = opts || {};
+  const res = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts));
+  if (!res.ok) {
+    let detail = '';
+    try { const j = await res.json(); detail = j.detail || JSON.stringify(j); } catch (e) { detail = res.statusText; }
+    throw new Error(detail || ('HTTP ' + res.status));
+  }
+  return res.json();
+}
+
+function toast(msg, kind = 'info', ms = 3800) {
+  const box = $('#toasts');
+  const el = document.createElement('div');
+  el.className = 'toast ' + kind;
+  el.textContent = msg;
+  box.appendChild(el);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 420); }, ms);
+}
+
+function setBtn(el, on, text) {
+  if (!el) return;
+  if (on) {
+    if (!el.dataset.orig) el.dataset.orig = el.innerHTML;
+    el.disabled = true;
+    el.innerHTML = '<i class="spin"></i><span>' + esc(text || '处理中…') + '</span>';
+  } else {
+    el.disabled = false;
+    if (el.dataset.orig) el.innerHTML = el.dataset.orig;
+  }
+}
+
+/* ---------------- 渲染：徽章 / KPI ---------------- */
+
+function renderBadges(ov) {
+  if (!ov || ov.empty) return;
+  const ai = ov.ai, el = $('#badgeAi');
+  if (state.aiBusy) {
+    el.className = 'badge badge-ai busy';
+    el.innerHTML = '<i class="dot"></i>AI 归因中…';
+  } else if (ai.mode === 'llm') {
+    el.className = 'badge badge-ai ok';
+    el.innerHTML = '<i class="dot"></i>AI 归因：大模型 ' + esc(ai.model) + ' · ' + ai.llm_rows + '/' + ov.kpi.diff_count + ' 条';
+  } else if (ai.available) {
+    el.className = 'badge badge-ai warn';
+    el.innerHTML = '<i class="dot"></i>AI 归因：规则引擎（可升级大模型）';
+  } else {
+    el.className = 'badge badge-ai warn';
+    el.innerHTML = '<i class="dot"></i>AI 归因：规则引擎（未配置 Key）';
+  }
+  $('#badgeDate').innerHTML = '<i class="dot"></i>数据日期 ' + esc(ov.date_range.min_date) + ' ~ ' + esc(ov.date_range.max_date);
+  const r = ov.latest_run;
+  $('#badgeEtl').innerHTML = '<i class="dot"></i>最近 ETL ' + (r.duration_ms / 1000).toFixed(2) + 's · #' + r.seq;
+}
+
+function kpiCard(label, value, sub, tone) {
+  return '<div class="kpi ' + (tone || '') + '"><div class="kpi-label">' + label + '</div><div class="kpi-value">' + value + '</div><div class="kpi-sub">' + sub + '</div></div>';
+}
+
+function renderKpis(ov) {
+  const k = ov.kpi;
+  $('#kpis').innerHTML = [
+    kpiCard('GMV（CNY）', fmtMoney(k.gmv), '去重后 ' + k.orders + ' 单 · 3 个平台', ''),
+    kpiCard('净结算（CNY）', fmtMoney(k.net_settlement), '成交 − 佣金 − 推广 − 退款', ''),
+    kpiCard('毛利 / 毛利率', fmtMoney(k.gross_profit), '毛利率 ' + fmtPct(k.gross_margin) + ' · 含运费成本', ''),
+    kpiCard('对账差异', k.diff_count + ' 笔', '差异金额 ' + fmtMoney(k.diff_amount_cny) + '（CNY）', 'warn'),
+    kpiCard('对账一致率', fmtPct(k.match_rate), k.matched_orders + ' / ' + k.orders + ' 单无差异', 'good'),
+    kpiCard('数据质量', k.rejected_rows + ' 拒收 · ' + k.dup_rows + ' 重复', '原始 ' + k.raw_rows + ' 行 → 清洗 ' + k.clean_rows + ' 行', ''),
+  ].join('');
+}
+
+/* ---------------- 渲染：手写 SVG 图表 ---------------- */
+
+function chartDaily(data) {
+  if (!data || !data.length) return '<div class="empty">暂无数据</div>';
+  const W = 640, H = 240, L = 56, R = 14, T = 14, B = 34;
+  const pw = W - L - R, ph = H - T - B;
+  const max = niceMax(Math.max.apply(null, data.map((d) => Math.max(d.gmv, d.net_settlement))) * 1.06);
+  const xs = (i) => (data.length === 1 ? L + pw / 2 : L + pw * i / (data.length - 1));
+  const ys = (v) => T + ph - ph * v / max;
+  let s = '';
+  for (let k = 0; k <= 4; k++) {
+    const y = T + ph * k / 4, val = max * (1 - k / 4);
+    s += '<line x1="' + L + '" y1="' + y + '" x2="' + (W - R) + '" y2="' + y + '" stroke="#eef2f7" stroke-width="1"/>';
+    s += '<text x="' + (L - 8) + '" y="' + (y + 4) + '" text-anchor="end" class="ax">' + fmtWan(val) + '</text>';
+  }
+  const gPts = data.map((d, i) => xs(i).toFixed(1) + ',' + ys(d.gmv).toFixed(1)).join(' ');
+  const nPts = data.map((d, i) => xs(i).toFixed(1) + ',' + ys(d.net_settlement).toFixed(1)).join(' ');
+  let area = 'M' + xs(0).toFixed(1) + ',' + (T + ph);
+  data.forEach((d, i) => { area += ' L' + xs(i).toFixed(1) + ',' + ys(d.gmv).toFixed(1); });
+  area += ' L' + xs(data.length - 1).toFixed(1) + ',' + (T + ph) + ' Z';
+  s += '<path d="' + area + '" fill="#2563eb" opacity="0.08"/>';
+  s += '<polyline points="' + gPts + '" fill="none" stroke="#2563eb" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+  s += '<polyline points="' + nPts + '" fill="none" stroke="#0d9488" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+  data.forEach((d, i) => {
+    s += '<circle cx="' + xs(i).toFixed(1) + '" cy="' + ys(d.gmv).toFixed(1) + '" r="2.6" fill="#2563eb"><title>' + d.date + ' · GMV ' + fmtMoney(d.gmv) + '</title></circle>';
+    s += '<circle cx="' + xs(i).toFixed(1) + '" cy="' + ys(d.net_settlement).toFixed(1) + '" r="2.6" fill="#0d9488"><title>' + d.date + ' · 净结算 ' + fmtMoney(d.net_settlement) + '</title></circle>';
+  });
+  const step = Math.max(1, Math.ceil(data.length / 7));
+  data.forEach((d, i) => {
+    if (i % step === 0 || i === data.length - 1) {
+      s += '<text x="' + xs(i).toFixed(1) + '" y="' + (T + ph + 20) + '" text-anchor="middle" class="ax">' + d.date.slice(5) + '</text>';
+    }
+  });
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img">' + s + '</svg>';
+}
+
+function chartPlatform(ps) {
+  if (!ps || !ps.length) return '<div class="empty">暂无数据</div>';
+  const W = 640, H = 240, L = 56, R = 14, T = 22, B = 46;
+  const pw = W - L - R, ph = H - T - B;
+  const max = niceMax(Math.max.apply(null, ps.map((p) => Math.max(p.gmv, p.net_settlement))) * 1.08);
+  const ys = (v) => T + ph - ph * v / max;
+  let s = '';
+  for (let k = 0; k <= 4; k++) {
+    const y = T + ph * k / 4, val = max * (1 - k / 4);
+    s += '<line x1="' + L + '" y1="' + y + '" x2="' + (W - R) + '" y2="' + y + '" stroke="#eef2f7"/>';
+    s += '<text x="' + (L - 8) + '" y="' + (y + 4) + '" text-anchor="end" class="ax">' + fmtWan(val) + '</text>';
+  }
+  const gw = pw / ps.length, bw = 36, gap = 12;
+  ps.forEach((p, i) => {
+    const cx = L + gw * i + gw / 2;
+    const x1 = cx - gap / 2 - bw, x2 = cx + gap / 2;
+    const draw = (x, v, color, name) => {
+      const y = ys(v), h = Math.max(0, T + ph - y);
+      s += '<rect x="' + x + '" y="' + y.toFixed(1) + '" width="' + bw + '" height="' + h.toFixed(1) + '" rx="4" fill="' + color + '"><title>' + (PLATFORM[p.platform] || p.platform) + ' · ' + name + ' ' + fmtMoney(v) + '</title></rect>';
+      s += '<text x="' + (x + bw / 2) + '" y="' + (y - 6).toFixed(1) + '" text-anchor="middle" class="val">' + fmtWan(v) + '</text>';
+    };
+    draw(x1, p.gmv, '#2563eb', 'GMV');
+    draw(x2, p.net_settlement, '#0d9488', '净结算');
+    s += '<text x="' + cx + '" y="' + (T + ph + 20) + '" text-anchor="middle" class="axl">' + (PLATFORM[p.platform] || p.platform) + '</text>';
+    s += '<text x="' + cx + '" y="' + (T + ph + 36) + '" text-anchor="middle" class="ax">' + p.orders + ' 单 · 一致率 ' + fmtPct(p.match_rate) + '</text>';
+  });
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img">' + s + '</svg>';
+}
+
+function chartTypes(items) {
+  if (!items || !items.length) return '<div class="empty">暂无数据</div>';
+  const rowH = 28, top = 12, W = 640;
+  const H = top * 2 + items.length * rowH;
+  const maxAmt = Math.max.apply(null, items.map((i) => i.amount_cny).concat([1]));
+  const bx = 148, bw = 300, tx = bx + bw + 10;
+  let s = '';
+  items.forEach((it, idx) => {
+    const meta = DIFF_TYPE[it.diff_type] || { label: it.diff_type, color: '#64748b' };
+    const y = top + idx * rowH;
+    const w = Math.max(4, bw * it.amount_cny / maxAmt);
+    s += '<text x="' + (bx - 10) + '" y="' + (y + 15) + '" text-anchor="end" class="axl">' + esc(meta.label) + '</text>';
+    s += '<rect x="' + bx + '" y="' + (y + 4) + '" width="' + bw + '" height="16" rx="4" fill="#f1f5f9"/>';
+    s += '<rect x="' + bx + '" y="' + (y + 4) + '" width="' + w.toFixed(1) + '" height="16" rx="4" fill="' + meta.color + '"><title>' + esc(meta.label) + ' · ' + it.count + ' 笔 · ' + fmtMoney(it.amount_cny) + '</title></rect>';
+    s += '<text x="' + tx + '" y="' + (y + 16) + '" class="ax">' + it.count + ' 笔 · ' + fmtMoney(it.amount_cny) + '</text>';
+  });
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img">' + s + '</svg>';
+}
+
+function renderCharts(ov) {
+  $('#chartDaily').innerHTML = chartDaily(ov.daily);
+  $('#chartPlatform').innerHTML = chartPlatform(ov.platforms);
+  $('#chartTypes').innerHTML = chartTypes(ov.diff_types);
+}
+
+/* ---------------- 渲染：差异明细表 ---------------- */
+
+function renderTable() {
+  const f = state.filter;
+  const q = (f.q || '').toLowerCase();
+  const items = state.diffs.filter((d) =>
+    (!f.type || d.diff_type === f.type) &&
+    (!f.platform || d.platform === f.platform) &&
+    (!q || String(d.order_no).toLowerCase().includes(q) || String(d.detail || '').toLowerCase().includes(q))
+  );
+  const sum = items.reduce((s, d) => s + (d.diff_amount_cny || 0), 0);
+  $('#diffSummary').innerHTML = '共 <b>' + items.length + '</b> 笔 · 差异合计 <b>' + fmtMoney(sum) + '</b>';
+  const tbody = $('#diffBody');
+  if (!items.length) { tbody.innerHTML = '<tr><td colspan="12" class="empty">没有匹配的差异</td></tr>'; return; }
+  tbody.innerHTML = items.map((d) => {
+    const dt = DIFF_TYPE[d.diff_type] || { label: d.diff_type, color: '#64748b' };
+    const cat = CATEGORY[d.ai_category] || { label: d.ai_category || '—', color: '#64748b' };
+    const usdMini = d.currency === 'USD' ? '<div class="mini">原币 +$' + Number(d.diff_amount).toFixed(2) + '</div>' : '';
+    return '<tr>' +
+      '<td class="mono">' + esc(d.order_no) + '</td>' +
+      '<td><span class="plat"><i style="background:' + (PLATFORM_COLOR[d.platform] || '#64748b') + '"></i>' + esc(PLATFORM[d.platform] || d.platform) + '</span></td>' +
+      '<td style="min-width:210px"><span class="chip" style="background:' + dt.color + '14;color:' + dt.color + '">' + esc(dt.label) + '</span><div class="cause" style="font-size:12px;color:#475569;margin-top:4px;line-height:1.5">' + esc(d.detail || '') + '</div></td>' +
+      '<td class="mono">' + esc(d.currency) + '</td>' +
+      '<td class="num">' + fmtAmt(d.statement_amount, d.currency) + '</td>' +
+      '<td class="num">' + fmtAmt(d.erp_amount, d.currency) + '</td>' +
+      '<td class="num">' + fmtAmt(d.received_amount, d.currency) + '</td>' +
+      '<td class="num strong">+' + fmtMoney(d.diff_amount_cny) + usdMini + '</td>' +
+      '<td class="ai-cell"><span class="chip" style="background:' + cat.color + '14;color:' + cat.color + '">' + esc(cat.label) + '</span><div class="cause">' + esc(d.ai_root_cause || '—') + '</div></td>' +
+      '<td class="ai-cell"><div class="cause">' + esc(d.ai_action || '—') + '</div></td>' +
+      '<td class="num">' + (d.ai_confidence == null ? '—' : Math.round(d.ai_confidence * 100) + '%') + '<div class="mini">' + (d.ai_mode === 'llm' ? 'LLM' : '规则') + '</div></td>' +
+      '<td>' + (d.ai_need_human ? '<span class="chip chip-warn">需人工</span>' : '<span class="chip chip-gray">自动</span>') + '</td>' +
+      '</tr>';
+  }).join('');
+}
+
+/* ---------------- 渲染：运行日志 / 拒收 / SQL ---------------- */
+
+function renderRunLog(ov) {
+  const r = ov.latest_run;
+  const steps = r.steps || [];
+  $('#runSteps').innerHTML = steps.map((st, i) =>
+    '<div class="step"><div class="step-dot">' + (i + 1) + '</div>' +
+    '<div class="step-body"><div class="step-title">' + esc(st.label) + '</div>' +
+    '<div class="step-meta">' + esc(st.step) + ' · ' + st.rows + ' 行' + (st.extra ? ' · ' + esc(st.extra) : '') + '</div></div>' +
+    '<div class="step-time">' + st.duration_ms + ' ms</div></div>'
+  ).join('') +
+  '<div class="run-total">本次运行 <b>#' + r.seq + '</b> · ' + (TRIGGER[r.trigger] || esc(r.trigger)) + ' · 总耗时 <b>' + r.duration_ms + ' ms</b> · 差异 <b>' + r.diff_count + ' 笔</b> · ' + esc(r.started_at || '') + '</div>';
+}
+
+function renderRuns(runs) {
+  const rows = (runs || []).slice(0, 6).map((r) =>
+    '<tr><td>#' + r.seq + '</td><td>' + (TRIGGER[r.trigger] || esc(r.trigger)) + '</td>' +
+    '<td>' + esc((r.started_at || '').slice(11)) + '</td><td class="num">' + r.duration_ms + ' ms</td>' +
+    '<td class="num">' + r.raw_rows + ' → ' + r.clean_rows + (r.rejected_rows ? '（拒 ' + r.rejected_rows + '）' : '') + '</td>' +
+    '<td class="num">' + r.diff_count + '</td>' +
+    '<td>' + (r.status === 'success' ? '<span class="chip chip-ok">成功</span>' : esc(r.status)) + '</td></tr>'
+  ).join('');
+  $('#runHistory').innerHTML = '<table class="mini-table"><thead><tr><th>#</th><th>触发</th><th>开始</th><th>耗时</th><th>行数</th><th>差异</th><th>状态</th></tr></thead><tbody>' + rows + '</tbody></table>';
+}
+
+function renderRejects(ov) {
+  const items = ov.rejects || [];
+  if (!items.length) { $('#rejects').innerHTML = '<div class="empty">本次运行无拒收行</div>'; return; }
+  $('#rejects').innerHTML = '<table class="mini-table"><thead><tr><th>来源文件</th><th>行号</th><th>拒收原因</th><th>原始数据</th></tr></thead><tbody>' +
+    items.map((r) => '<tr><td class="mono">' + esc(r.source_file) + '</td><td class="num">' + r.row_no + '</td><td>' + esc(r.reason) + '</td><td class="raw">' + esc(r.raw_json) + '</td></tr>').join('') +
+    '</tbody></table>';
+}
+
+function renderSql(items) {
+  $('#sqlPanel').innerHTML = items.map((it, i) =>
+    '<details class="sql"' + (i < 2 ? ' open' : '') + '><summary>' + esc(it.title) + '</summary><pre>' + esc(it.sql) + '</pre></details>'
+  ).join('');
+}
+
+function renderAll() {
+  const ov = state.overview;
+  if (!ov || ov.empty) return;
+  renderBadges(ov);
+  renderKpis(ov);
+  renderCharts(ov);
+  renderTable();
+  renderRunLog(ov);
+  renderRejects(ov);
+}
+
+/* ---------------- 数据加载与动作 ---------------- */
+
+async function refresh() {
+  const res = await Promise.all([api('/api/overview'), api('/api/diffs'), api('/api/runs')]);
+  const ov = res[0], diffs = res[1], runs = res[2];
+  if (!ov || ov.empty) { toast('尚未执行 ETL，请点击「重新抽取 & 核算」', 'warn'); return; }
+  state.overview = ov;
+  state.diffs = diffs.items || [];
+  state.runs = runs.items || [];
+  renderAll();
+  renderRuns(state.runs);
+  // 配置了 Key 但当前还是规则结果 → 自动在后台升级为大模型归因（冷启动不阻塞页面）
+  if (ov.ai && ov.ai.available && ov.ai.mode !== 'llm' && !state.autoAiDone && !state.aiBusy) {
+    state.autoAiDone = true;
+    setTimeout(() => { runAi({ silent: true }); }, 80);
+  }
+}
+
+async function runEtl() {
+  if (state.busy) return;
+  state.busy = 'etl';
+  const btn = $('#btnEtl');
+  setBtn(btn, true, '核算中…');
+  try {
+    const res = await api('/api/etl/run', { method: 'POST' });
+    const r = res.run;
+    await refresh();
+    toast('ETL 完成 · ' + r.raw_rows + ' 行原始 → ' + r.clean_rows + ' 行清洗（拒收 ' + r.rejected_rows + ' · 重复 ' + r.dup_rows + '）→ ' + r.diff_count + ' 笔差异 · ' + r.duration_ms + ' ms', 'ok');
+    if (state.overview && state.overview.ai && state.overview.ai.available) {
+      await runAi({ silent: false });
+    } else {
+      toast('未配置 LLM_API_KEY，已用规则引擎归因', 'warn');
+    }
+  } catch (e) {
+    toast('ETL 失败：' + e.message, 'err');
+  } finally {
+    state.busy = '';
+    setBtn(btn, false);
+    renderBadges(state.overview);
+  }
+}
+
+async function runAi(opts) {
+  opts = opts || {};
+  if (state.aiBusy) return;
+  state.aiBusy = true;
+  renderBadges(state.overview);
+  try {
+    const res = await api('/api/ai/attribute', { method: 'POST' });
+    const a = res.ai;
+    await refresh();
+    if (a.mode === 'llm') {
+      toast('AI 归因完成 · ' + a.model + ' · ' + a.updated + '/' + a.diffs + ' 条' + (a.fallback_filled ? '（' + a.fallback_filled + ' 条规则补齐）' : '') + ' · ' + a.latency_ms + ' ms', 'ok');
+    } else if (a.ai_available) {
+      toast('大模型调用失败（已尝试 ' + a.attempts + ' 次），已降级规则引擎：' + (a.error || ''), 'warn', 6000);
+    } else if (!opts.silent) {
+      toast('未配置 LLM_API_KEY，已使用规则引擎归因', 'warn');
+    }
+  } catch (e) {
+    toast('AI 归因失败：' + e.message, 'err');
+  } finally {
+    state.aiBusy = false;
+    renderBadges(state.overview);
+  }
+}
+
+async function runWebhook() {
+  if (state.busy) return;
+  state.busy = 'webhook';
+  const btn = $('#btnWebhook');
+  setBtn(btn, true, '触发中…');
+  try {
+    const res = await api('/api/webhook/n8n', { method: 'POST', body: JSON.stringify({ event: 'etl.run', source: 'n8n' }) });
+    const r = res.run;
+    await refresh();
+    const aiPart = res.ai ? (res.ai.mode === 'llm' ? ' · AI 归因 ' + res.ai.updated + ' 条（' + res.ai.latency_ms + ' ms）' : ' · AI 降级规则') : '';
+    toast('n8n Webhook 已触发全链路 · 差异 ' + r.diff_count + ' 笔 · ' + r.duration_ms + ' ms' + aiPart, 'ok');
+  } catch (e) {
+    toast('Webhook 调用失败：' + e.message, 'err');
+  } finally {
+    state.busy = '';
+    setBtn(btn, false);
+    renderBadges(state.overview);
+  }
+}
+
+/* ---------------- 绑定与启动 ---------------- */
+
+function populateFilters() {
+  const typeSel = $('#fType');
+  Object.keys(DIFF_TYPE).forEach((k) => {
+    const o = document.createElement('option');
+    o.value = k; o.textContent = DIFF_TYPE[k].label;
+    typeSel.appendChild(o);
+  });
+  typeSel.addEventListener('change', (e) => { state.filter.type = e.target.value; renderTable(); });
+  $('#fPlatform').addEventListener('change', (e) => { state.filter.platform = e.target.value; renderTable(); });
+  $('#fQ').addEventListener('input', (e) => { state.filter.q = e.target.value.trim(); renderTable(); });
+}
+
+function bindEvents() {
+  $('#btnEtl').addEventListener('click', runEtl);
+  $('#btnAi').addEventListener('click', () => runAi({ silent: false }));
+  $('#btnWebhook').addEventListener('click', runWebhook);
+}
+
+async function init() {
+  populateFilters();
+  bindEvents();
+  try {
+    const sql = await api('/api/sql');
+    state.sql = sql.items || [];
+    renderSql(state.sql);
+    await refresh();
+  } catch (e) {
+    toast('加载失败：' + e.message, 'err', 6000);
+  }
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>

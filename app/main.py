@@ -1,0 +1,342 @@
+"""FastAPI 入口：看板页面 + JSON API + n8n Webhook + CSV 导出 + /docs。"""
+from __future__ import annotations
+
+import csv
+import io
+import json
+import threading
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import BaseModel
+
+from app import ai, db, etl, seed
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+INDEX_FILE = BASE_DIR / "static" / "index.html"
+
+AI_LOCK = threading.Lock()
+
+PLATFORM_LABELS = {"tmall": "天猫", "douyin": "抖音", "amazon": "亚马逊"}
+DIFF_TYPE_LABELS = {
+    "DUPLICATE_SETTLEMENT": "重复结算",
+    "REFUND_STILL_SETTLED": "已退款仍结算",
+    "MISSING_IN_ERP": "平台有·ERP无单",
+    "AMOUNT_MISMATCH": "销售金额不符",
+    "MISSING_PAYOUT": "平台已结·回款未到",
+    "PAYOUT_MISMATCH": "回款金额不符",
+    "ERP_ONLY": "ERP有单·平台无结算",
+}
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """冷启动：建表；若无历史运行则自动 seed + 跑一次 ETL（规则归因占位，不阻塞等待大模型）。"""
+    db.init_db()
+    conn = db.get_conn()
+    try:
+        has_run = conn.execute("SELECT COUNT(*) FROM etl_runs").fetchone()[0] > 0
+    finally:
+        conn.close()
+    if not has_run:
+        seed.ensure_raw()
+        etl.run_etl(trigger="startup")
+    yield
+
+
+app = FastAPI(
+    title="电商多平台核算与对账台 · Ecom Recon",
+    description="天猫 / 抖音 / 亚马逊 账单 × ERP 订单 × 银行回款 三方对账：ODS→DWD→DWS→ADS + LLM 差异归因 + n8n Webhook。",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+
+# ---------------------------------------------------------------------------
+# 查询辅助
+# ---------------------------------------------------------------------------
+
+
+def _latest_run(conn) -> dict | None:
+    r = conn.execute("SELECT * FROM etl_runs ORDER BY seq DESC LIMIT 1").fetchone()
+    return dict(r) if r is not None else None
+
+
+def _latest_run_id() -> str | None:
+    conn = db.get_conn()
+    try:
+        r = conn.execute("SELECT run_id FROM etl_runs ORDER BY seq DESC LIMIT 1").fetchone()
+        return r["run_id"] if r is not None else None
+    finally:
+        conn.close()
+
+
+def _run_dict(run) -> dict:
+    d = dict(run)
+    try:
+        d["steps"] = json.loads(d.get("steps_json") or "[]")
+    except json.JSONDecodeError:
+        d["steps"] = []
+    return d
+
+
+def _build_overview() -> dict:
+    conn = db.get_conn()
+    try:
+        run = _latest_run(conn)
+        if run is None:
+            return {"empty": True}
+        rid = run["run_id"]
+
+        platforms = [dict(r) for r in conn.execute(
+            """SELECT * FROM platform_metrics WHERE run_id = ?
+               ORDER BY CASE platform WHEN 'tmall' THEN 1 WHEN 'douyin' THEN 2 ELSE 3 END""", (rid,)
+        )]
+        for p in platforms:
+            p["label"] = PLATFORM_LABELS.get(p["platform"], p["platform"])
+
+        daily = [dict(r) for r in conn.execute(
+            """SELECT date, SUM(orders) AS orders, ROUND(SUM(gmv), 2) AS gmv,
+                      ROUND(SUM(net_settlement), 2) AS net_settlement
+               FROM daily_metrics WHERE run_id = ? GROUP BY date ORDER BY date""", (rid,)
+        )]
+        diff_types = [dict(r) for r in conn.execute(
+            """SELECT diff_type, COUNT(*) AS count, ROUND(SUM(diff_amount_cny), 2) AS amount_cny
+               FROM recon_diffs WHERE run_id = ? GROUP BY diff_type ORDER BY amount_cny DESC""", (rid,)
+        )]
+        rejects = [dict(r) for r in conn.execute(
+            "SELECT source_file, row_no, reason, raw_json FROM raw_rejects WHERE run_id = ? ORDER BY source_file, row_no",
+            (rid,),
+        )]
+        date_range = conn.execute(
+            "SELECT MIN(statement_date) AS min_date, MAX(statement_date) AS max_date FROM clean_statements WHERE run_id = ?",
+            (rid,),
+        ).fetchone()
+
+        gmv = round(sum(p["gmv"] for p in platforms), 2)
+        net = round(sum(p["net_settlement"] for p in platforms), 2)
+        profit = round(sum(p["gross_profit"] for p in platforms), 2)
+        orders = int(sum(p["orders"] for p in platforms))
+        kpi = {
+            "gmv": gmv,
+            "net_settlement": net,
+            "gross_profit": profit,
+            "gross_margin": round(profit / net, 4) if net else 0,
+            "diff_count": run["diff_count"],
+            "diff_amount_cny": run["diff_amount_cny"],
+            "matched_orders": run["matched_orders"],
+            "orders": orders,
+            "match_rate": round(run["matched_orders"] / orders, 4) if orders else 0,
+            "raw_rows": run["raw_rows"],
+            "clean_rows": run["clean_rows"],
+            "rejected_rows": run["rejected_rows"],
+            "dup_rows": run["dup_rows"],
+        }
+
+        last_ai = conn.execute(
+            "SELECT * FROM ai_runs WHERE run_id = ? ORDER BY id DESC LIMIT 1", (rid,)
+        ).fetchone()
+        mode_map = {r["ai_mode"]: r["n"] for r in conn.execute(
+            "SELECT ai_mode, COUNT(*) AS n FROM recon_diffs WHERE run_id = ? GROUP BY ai_mode", (rid,)
+        )}
+        cfg = ai.llm_config()
+        ai_info = {
+            "available": bool(cfg["key"]),
+            "model_configured": cfg["model"],
+            "mode": last_ai["mode"] if last_ai else "rule",
+            "model": last_ai["model"] if last_ai else ai.RULE_ENGINE_MODEL,
+            "attempts": last_ai["attempts"] if last_ai else 0,
+            "latency_ms": last_ai["latency_ms"] if last_ai else 0,
+            "ok": bool(last_ai["ok"]) if last_ai else True,
+            "error": last_ai["error"] if last_ai else None,
+            "updated_at": last_ai["created_at"] if last_ai else None,
+            "llm_rows": mode_map.get("llm", 0),
+            "rule_rows": mode_map.get("rule", 0),
+        }
+
+        return {
+            "empty": False,
+            "kpi": kpi,
+            "platforms": platforms,
+            "daily": daily,
+            "diff_types": diff_types,
+            "rejects": rejects,
+            "date_range": {"min_date": date_range["min_date"], "max_date": date_range["max_date"]},
+            "latest_run": _run_dict(run),
+            "ai": ai_info,
+            "fx": db.FX,
+            "seed": seed.SEED,
+        }
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# 路由
+# ---------------------------------------------------------------------------
+
+
+@app.get("/", include_in_schema=False)
+def index():
+    if INDEX_FILE.exists():
+        return FileResponse(INDEX_FILE, media_type="text/html; charset=utf-8")
+    return JSONResponse({"message": "static/index.html 不存在"}, status_code=404)
+
+
+@app.get("/healthz", tags=["meta"])
+def healthz():
+    """Render 健康检查。"""
+    conn = db.get_conn()
+    try:
+        conn.execute("SELECT 1").fetchone()
+        runs = conn.execute("SELECT COUNT(*) FROM etl_runs").fetchone()[0]
+    finally:
+        conn.close()
+    return {"status": "ok", "runs": runs, "ai_available": ai.llm_available()}
+
+
+@app.get("/api/overview", tags=["dashboard"])
+def api_overview():
+    """KPI / 平台指标 / 每日趋势 / 差异分布 / 拒收明细 / 最近运行 / AI 状态。"""
+    return _build_overview()
+
+
+@app.get("/api/diffs", tags=["recon"])
+def api_diffs(
+    diff_type: str | None = Query(default=None, description="按差异类型过滤"),
+    platform: str | None = Query(default=None, description="按平台过滤：tmall/douyin/amazon"),
+):
+    rid = _latest_run_id()
+    if rid is None:
+        raise HTTPException(status_code=409, detail="尚未执行 ETL")
+    sql = "SELECT * FROM recon_diffs WHERE run_id = ?"
+    params: list = [rid]
+    if diff_type:
+        sql += " AND diff_type = ?"
+        params.append(diff_type)
+    if platform:
+        sql += " AND platform = ?"
+        params.append(platform)
+    sql += " ORDER BY diff_amount_cny DESC, order_no"
+    conn = db.get_conn()
+    try:
+        items = db.rows(conn, sql, tuple(params))
+    finally:
+        conn.close()
+    return {"run_id": rid, "count": len(items), "items": items}
+
+
+@app.get("/api/runs", tags=["meta"])
+def api_runs():
+    """ETL 运行历史（含每步耗时 steps）。"""
+    conn = db.get_conn()
+    try:
+        items = [_run_dict(r) for r in conn.execute("SELECT * FROM etl_runs ORDER BY seq DESC LIMIT 20")]
+    finally:
+        conn.close()
+    return {"count": len(items), "items": items}
+
+
+@app.post("/api/etl/run", tags=["etl"])
+def api_etl_run():
+    """手动触发全链路 ETL（抽取→清洗→去重→对账→指标→规则归因占位）。"""
+    db.init_db()
+    summary = etl.run_etl(trigger="manual")
+    return {"ok": True, "run": summary}
+
+
+@app.post("/api/ai/attribute", tags=["ai"])
+def api_ai_attribute():
+    """对最近一次 run 的差异做归因：有 Key 走大模型，失败/无 Key 自动降级规则引擎。"""
+    rid = _latest_run_id()
+    if rid is None:
+        raise HTTPException(status_code=409, detail="尚未执行 ETL")
+    with AI_LOCK:
+        conn = db.get_conn()
+        try:
+            res = ai.attribute_run(conn, rid)
+        finally:
+            conn.close()
+    return {"ok": True, "run_id": rid, "ai": res}
+
+
+class WebhookIn(BaseModel):
+    event: str = "etl.run"
+    source: str = "n8n"
+
+
+@app.post("/api/webhook/n8n", tags=["automation"])
+def api_webhook(payload: WebhookIn):
+    """n8n / 自动化平台入口：event=etl.run 跑全链路（有 Key 时顺带做 LLM 归因）；event=ai.attribute 只重跑归因。"""
+    event = (payload.event or "etl.run").strip()
+    if event == "etl.run":
+        run = etl.run_etl(trigger="n8n")
+        ai_res = None
+        if ai.llm_available():
+            with AI_LOCK:
+                conn = db.get_conn()
+                try:
+                    ai_res = ai.attribute_run(conn, run["run_id"])
+                finally:
+                    conn.close()
+        return {"ok": True, "event": event, "source": payload.source, "run": run, "ai": ai_res}
+
+    if event == "ai.attribute":
+        rid = _latest_run_id()
+        if rid is None:
+            raise HTTPException(status_code=409, detail="尚未执行 ETL")
+        with AI_LOCK:
+            conn = db.get_conn()
+            try:
+                ai_res = ai.attribute_run(conn, rid)
+            finally:
+                conn.close()
+        return {"ok": True, "event": event, "source": payload.source, "run": {"run_id": rid}, "ai": ai_res}
+
+    raise HTTPException(status_code=400, detail=f"未知 event: {event}（支持 etl.run / ai.attribute）")
+
+
+@app.get("/api/diffs/export.csv", tags=["recon"])
+def api_export_csv():
+    """导出最近一次 run 的差异明细 CSV（UTF-8 BOM，Excel 直接打开不乱码）。"""
+    rid = _latest_run_id()
+    if rid is None:
+        raise HTTPException(status_code=409, detail="尚未执行 ETL")
+    conn = db.get_conn()
+    try:
+        items = db.rows(conn, "SELECT * FROM recon_diffs WHERE run_id = ? ORDER BY diff_amount_cny DESC, order_no", (rid,))
+    finally:
+        conn.close()
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["订单号", "平台", "差异类型", "差异类型说明", "币种", "平台净结算", "ERP金额", "银行回款",
+                     "差异金额", "差异金额(CNY)", "AI类别", "AI类别说明", "根因", "建议动作", "置信度", "需人工",
+                     "归因模式", "明细"])
+    for d in items:
+        writer.writerow([
+            d["order_no"], PLATFORM_LABELS.get(d["platform"], d["platform"]), d["diff_type"],
+            DIFF_TYPE_LABELS.get(d["diff_type"], d["diff_type"]), d["currency"],
+            "" if d["statement_amount"] is None else f"{d['statement_amount']:.2f}",
+            "" if d["erp_amount"] is None else f"{d['erp_amount']:.2f}",
+            "" if d["received_amount"] is None else f"{d['received_amount']:.2f}",
+            f"{d['diff_amount']:.2f}", f"{d['diff_amount_cny']:.2f}",
+            d["ai_category"] or "", ai.CATEGORY_LABELS.get(d["ai_category"] or "", ""),
+            d["ai_root_cause"] or "", d["ai_action"] or "",
+            "" if d["ai_confidence"] is None else f"{d['ai_confidence']:.2f}",
+            "是" if d["ai_need_human"] else "否", d["ai_mode"] or "", d["detail"] or "",
+        ])
+    data = "\ufeff" + buf.getvalue()
+    return Response(
+        content=data.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="recon_diffs.csv"'},
+    )
+
+
+@app.get("/api/sql", tags=["meta"])
+def api_sql():
+    """页面展示的核心 SQL（即后端实际执行的语句）。"""
+    return {"items": etl.SQL_SNIPPETS}

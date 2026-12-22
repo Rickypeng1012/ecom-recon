@@ -1,0 +1,149 @@
+{
+  "name": "Ecom Recon · 对账 ETL 全链路（Webhook 触发）",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "recon-trigger",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "a1b2c3d4-0001-4a01-9001-000000000001",
+      "name": "Webhook 触发",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-320, 300],
+      "webhookId": "ecom-recon-trigger"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.RECON_BASE_URL }}/api/webhook/n8n",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ event: 'etl.run', source: 'n8n' }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "a1b2c3d4-0002-4a01-9001-000000000002",
+      "name": "触发 ETL 全链路",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-80, 300],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "cond-diff-gt-0",
+              "leftValue": "={{ $json.run.diff_count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0003-4a01-9001-000000000003",
+      "name": "有差异？",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [160, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-message",
+              "name": "message",
+              "value": "=对账完成：差异 {{ $json.run.diff_count }} 笔，金额 ¥{{ $json.run.diff_amount_cny }}；AI 归因 {{ $json.ai ? $json.ai.mode : 'n/a' }}，ETL 耗时 {{ $json.run.duration_ms }} ms",
+              "type": "string"
+            },
+            {
+              "id": "assign-diff-count",
+              "name": "diff_count",
+              "value": "={{ $json.run.diff_count }}",
+              "type": "number"
+            },
+            {
+              "id": "assign-diff-amount",
+              "name": "diff_amount_cny",
+              "value": "={{ $json.run.diff_amount_cny }}",
+              "type": "number"
+            },
+            {
+              "id": "assign-run-id",
+              "name": "run_id",
+              "value": "={{ $json.run.run_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0004-4a01-9001-000000000004",
+      "name": "汇总通知内容（可接企业微信 / 飞书 / 邮件）",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [400, 220]
+    }
+  ],
+  "connections": {
+    "Webhook 触发": {
+      "main": [
+        [
+          {
+            "node": "触发 ETL 全链路",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "触发 ETL 全链路": {
+      "main": [
+        [
+          {
+            "node": "有差异？",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "有差异？": {
+      "main": [
+        [
+          {
+            "node": "汇总通知内容（可接企业微信 / 飞书 / 邮件）",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "ecom-recon-demo"
+  }
+}
