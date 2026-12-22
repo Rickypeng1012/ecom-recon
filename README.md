@@ -67,6 +67,8 @@ static/  index.html dashboard.js      → 驾驶舱 /
          statements.html statements.js→ 平台结算单 /statements
          data.html data.js            → 数据管道 /data（含导入平台账单）
          audit.html audit.js          → 权限与审计 /audit
+         /qr（服务端内联 SVG，segno） → 当前部署地址二维码页（扫码在别的设备打开）
+         /qr（服务端内联 SVG，segno） → 当前部署地址二维码页（扫码在别的设备打开）
          assistant.html assistant.js  → AI 助手 /assistant
          base.css base.js             → 设计系统 + 顶栏 + ETL 弹窗 + SSE 流式客户端 + 悬浮提示
 app/     main.py        FastAPI 路由（页面 + API）+ 口径/结算单汇总
@@ -80,7 +82,7 @@ app/     main.py        FastAPI 路由（页面 + API）+ 口径/结算单汇总
 n8n/recon_webhook_workflow.json   tests/test_recon.py（8 个用例） · docs/interview-notes.md（面试口述稿）   Dockerfile   render.yaml   .github/workflows/ci.yml
 ```
 
-**关键 API**：`/api/overview` · `/api/diffs?diff_type=&platform=&store=` · `/api/order/{order_no}` · `POST /api/diffs/{order_no}/review` · `/api/statements` · `/api/explorer` · `/api/runs` · `POST /api/etl/run` · `POST /api/ai/attribute` · `POST /api/assistant/chat`（SSE）· `POST /api/webhook/n8n` · `/api/sql` + `POST /api/sql/run` · `/api/diffs/export.csv` · `/api/roles` · `/api/audit` · `POST /api/upload/statement` · `GET /api/upload/sample` · `POST /api/upload/reset` · `/healthz` · `/docs`
+**关键 API**：`/api/overview` · `/api/diffs?diff_type=&platform=&store=` · `/api/order/{order_no}` · `POST /api/diffs/{order_no}/review` · `/api/statements` · `/api/explorer` · `/api/runs` · `POST /api/etl/run` · `POST /api/ai/attribute` · `POST /api/assistant/chat`（SSE）· `POST /api/webhook/n8n` · `/api/sql` + `POST /api/sql/run` · `/api/diffs/export.csv` · `/api/roles` · `/api/audit` · `POST /api/upload/statement` · `GET /api/upload/sample` · `POST /api/upload/reset` · `/healthz` · `/docs` · `/qr`（当前地址二维码页） · `/qr`（当前地址二维码页）
 
 **权限模型（轻量 RBAC，演示态）**：请求头 `X-Role`（`lead` / `specialist` / `ops` / `auditor`，缺省 `lead`）→ 权限点（确认 / 忽略 / 处理中 / 重置 / 重跑 ETL / AI 归因 / 导出 / 导入账单）；写接口逐一手工校验，无权限返回 403；每个写操作写 `audit_events`（谁 / 角色 / 何时 / 对象 / 状态变化），订单详情页有操作时间线。完整角色矩阵与生产落地（SSO、user-role-permission、店铺级数据范围、审批流、独立审计库）见 `/audit` 页。
 
@@ -100,7 +102,7 @@ uvicorn app.main:app --port 8000
 pytest -q                   # 8 passed
 ```
 
-**线下面试 / 离线演示**：Windows 直接双击 `start_demo.bat`（自动起服务、等 `/healthz` 就绪后开浏览器；已在运行则只开浏览器）。数据库 `data/recon.db` 已带大模型归因结果，断网也能讲；投屏 1280×720 / 1024×768 已验证不溢出。详见 `docs/interview-notes.md` 第七节。
+**线下面试（带平板）**：把仓库部署到 Render 后，平板 / 手机直接打开 `https://<your-app>.onrender.com`。已适配 iPad（横屏 1024×768 / 竖屏 768×1024）、Android 平板（800×1280）与手机（390px）：无横向溢出，差异表在窄屏自动隐藏次要列；`/qr` 页把当前地址生成二维码，方便让面试官在自己电脑上扫码打开。网络不通时平板上原有数据仍可读；AI 相关功能需要外网，失败自动降级规则引擎。Windows 本地演示仍可双击 `start_demo.bat`（自动起服务并打开浏览器）。详见 `docs/interview-notes.md` 第七节。
 
 **Render**：`New +` → **Blueprint** → 选仓库 → 自动读 `render.yaml`（Docker / Free / Singapore / `/healthz`）→ 填 `LLM_API_KEY` → Apply。免费实例 15 分钟休眠，**面试前 5 分钟先打开预热**；冷启动自动 seed + ETL。
 **n8n**：`n8n/recon_webhook_workflow.json`（Webhook → HTTP Request 重试 3×2s → IF diff_count>0 → 通知），页面「模拟 n8n Webhook」走同一入口并在控制台回放。

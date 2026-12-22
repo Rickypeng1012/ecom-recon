@@ -10,8 +10,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -355,6 +355,70 @@ def page_assistant():
 @app.get("/audit", include_in_schema=False)
 def page_audit():
     return _page("audit.html")
+
+
+@app.get("/qr", include_in_schema=False, response_class=HTMLResponse)
+def page_qr(request: Request, url: str | None = Query(default=None, description="可选：覆盖二维码内容")):
+    """扫码打开：把当前部署地址生成二维码（平板演示时给面试官的电脑/手机扫）。
+
+    服务端用 segno 内联生成 SVG，不依赖任何 CDN。
+    """
+    import segno
+
+    target = (url or "").strip()
+    if not target:
+        target = str(request.base_url).rstrip("/") + "/"
+        proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip()
+        if proto in ("http", "https") and target.startswith("http://"):
+            target = proto + "://" + target[len("http://"):]
+    if not target.startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail="url 必须是 http/https 地址")
+    svg = segno.make(target, error="m").svg_inline(scale=7, dark="#0f172a", light="#ffffff", border=2, omitsize=True)
+    safe = target.replace("&", "&amp;").replace("<", "&lt;").replace('"', "&quot;")
+    safe_js = json.dumps(target)
+    html = f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>扫码打开 · 星城影像 Ecom Recon</title>
+<style>
+*{{box-sizing:border-box}}
+body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 10% -10%,#e0e7ff 0%,transparent 55%),radial-gradient(900px 500px at 100% 110%,#ede9fe 0%,transparent 55%),#f6f8fc;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#0f172a;padding:24px}}
+.card{{background:#fff;border:1px solid #e6ebf3;border-radius:24px;box-shadow:0 40px 90px -40px rgba(15,23,42,.35);padding:30px 32px 26px;max-width:520px;width:100%;text-align:center}}
+.brand{{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:6px}}
+.logo{{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#2563eb,#4f46e5 55%,#7c3aed);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;box-shadow:0 10px 22px -10px rgba(79,70,229,.7)}}
+.brand b{{font-size:17px;letter-spacing:.2px}}
+.sub{{font-size:12.5px;color:#64748b;margin:0 0 18px}}
+.qr{{display:inline-block;padding:14px;border-radius:20px;border:1px solid #e6ebf3;background:#fff;box-shadow:0 18px 40px -26px rgba(15,23,42,.45)}}
+.qr svg{{display:block;width:min(300px,64vw);height:auto}}
+.link{{margin:16px 0 0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:#334155;word-break:break-all;background:#f8fafc;border:1px solid #e6ebf3;border-radius:12px;padding:10px 12px}}
+.hint{{font-size:12px;color:#64748b;line-height:1.7;margin:14px 0 0}}
+.row{{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}}
+.btn{{appearance:none;border:1px solid #e2e8f0;background:#fff;color:#1e293b;border-radius:11px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;font-family:inherit}}
+.btn.primary{{background:#2563eb;border-color:#2563eb;color:#fff;box-shadow:0 10px 22px -12px rgba(37,99,235,.8)}}
+.foot{{font-size:11.5px;color:#94a3b8;margin-top:16px}}
+</style></head><body>
+<div class="card">
+  <div class="brand"><span class="logo">星</span><b>星城影像 · Ecom Recon</b></div>
+  <p class="sub">财务对账中台 · 扫一扫打开在线看板</p>
+  <div class="qr">{svg}</div>
+  <div class="link">{safe}</div>
+  <div class="row">
+    <a class="btn primary" href="/">进入看板 →</a>
+    <button class="btn" id="copy">复制链接</button>
+  </div>
+  <p class="hint">平板演示时：用面试官的电脑或手机相机扫码，即可打开同一个在线看板；<br>也可以直接把这个链接发给对方。</p>
+  <p class="foot">星城影像器材 · Ecom Recon · FastAPI + SQLite · 单容器部署</p>
+</div>
+<script>
+  var url = {safe_js};
+  var b = document.getElementById('copy');
+  b.addEventListener('click', function () {{
+    var done = function () {{ b.textContent = '已复制 ✓'; setTimeout(function () {{ b.textContent = '复制链接'; }}, 1600); }};
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function () {{ prompt('复制链接：', url); }});
+    else prompt('复制链接：', url);
+  }});
+</script>
+</body></html>"""
+    return HTMLResponse(html)
 
 
 @app.get("/healthz", tags=["meta"])

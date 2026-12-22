@@ -235,9 +235,15 @@ def test_v3_pages_statements_and_assistant(tmp_path, monkeypatch):
 
     with TestClient(app) as client:
         # 多页路由
-        for path in ("/", "/recon", "/statements", "/data", "/assistant", "/orders/TM-1003"):
+        for path in ("/", "/recon", "/statements", "/data", "/assistant", "/orders/TM-1003", "/qr"):
             r = client.get(path)
             assert r.status_code == 200 and "text/html" in r.headers["content-type"], path
+
+        # 扫码页：内联 SVG 二维码 + 地址；url 参数必须是 http/https
+        qr = client.get("/qr")
+        assert "<svg" in qr.text and "http://testserver/" in qr.text
+        assert "<svg" in client.get("/qr", params={"url": "https://ecom-recon-demo.onrender.com/"}).text
+        assert client.get("/qr", params={"url": "javascript:alert(1)"}).status_code == 400
 
         # 店铺维度 + 环比
         ov = client.get("/api/overview").json()

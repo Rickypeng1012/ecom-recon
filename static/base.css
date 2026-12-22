@@ -123,6 +123,7 @@ button{font-family:inherit}
 
 /* ---------------- KPI ---------------- */
 .kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.kpis-4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .kpi{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:15px 16px 13px;box-shadow:var(--shadow);position:relative;overflow:hidden;transition:transform .16s,box-shadow .16s,border-color .16s;text-decoration:none;color:inherit;display:block}
 a.kpi:hover{transform:translateY(-2px);box-shadow:var(--shadow-hover);border-color:#d6dcea}
 .kpi-label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
@@ -133,7 +134,8 @@ a.kpi:hover{transform:translateY(-2px);box-shadow:var(--shadow-hover);border-col
 .kpi.warn .kpi-value{color:var(--red)}.kpi.good .kpi-value{color:var(--green)}.kpi.info .kpi-value{color:var(--blue)}
 .kpi.warn::before,.kpi.good::before,.kpi.info::before,.kpi.violet::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px}
 .kpi.warn::before{background:var(--red)}.kpi.good::before{background:var(--green)}.kpi.info::before{background:var(--blue)}.kpi.violet::before{background:var(--violet)}
-@media(max-width:1240px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1240px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.kpis-4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:900px){.kpis-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* ---------------- 图表 ---------------- */
@@ -502,3 +504,115 @@ table.matrix tr.current td{background:#f5f3ff}
 .ev-top b{font-weight:600}
 .ev-time{color:var(--faint);font-size:11.5px;margin-left:auto;white-space:nowrap}
 .ev-detail{color:var(--muted);font-size:12px;margin-top:2px}
+
+/* ================= 移动端适配（≤640px，手机 / 窄窗口） ================= */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.ai-txt-short{display:none}
+
+@media(max-width:640px){
+  body{font-size:13.5px}
+  .page{padding:14px 12px 56px}
+  .page-head{align-items:flex-start;gap:10px;margin-bottom:12px}
+  .page-head h1{font-size:20px}
+  .page-head p{font-size:12px;line-height:1.55}
+  .page-actions{width:100%;gap:6px}
+  .page-actions .btn{flex:1 1 auto;justify-content:center;padding:9px 10px;font-size:12.5px}
+  .page-actions .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
+  .page-actions .seg::-webkit-scrollbar{display:none}
+  .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
+  .seg::-webkit-scrollbar{display:none}
+  .seg-btn{padding:6px 9px;font-size:11.5px}
+
+  .card{padding:14px 13px;border-radius:14px}
+  .card-h{gap:8px;margin-bottom:10px}
+  .grid2,.grid3,.grid-2-1{gap:10px}
+  .gap{margin-top:10px}
+  .kpis{gap:8px}
+  .kpis-4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi{padding:12px 12px 11px;border-radius:13px}
+  .kpi-label{font-size:11px;gap:5px}
+  .kpi-value{font-size:19px;letter-spacing:-.4px;margin:5px 0 2px}
+  .kpi-sub{font-size:10.5px}
+
+  .chips{flex-wrap:nowrap;overflow-x:auto;width:100%;padding-bottom:3px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .chips::-webkit-scrollbar{display:none}
+  .chip-btn{white-space:nowrap;flex:none}
+  .filterbar{gap:8px;margin-bottom:10px}
+  .filter-right{width:100%;gap:6px}
+  .filter-right select,.filter-right input[type=search]{flex:1 1 calc(50% - 3px);min-width:0;max-width:100%}
+  .filter-right input[type=search]{flex-basis:100%}
+  .check{flex:1 1 100%}
+  .filterbar input[type=search]{min-width:0!important;max-width:100%!important;width:100%}
+  .pills{flex-wrap:nowrap;overflow-x:auto;width:100%;max-width:100%;scrollbar-width:none}
+  .pills::-webkit-scrollbar{display:none}
+  .pills>*{flex:none}
+
+  .tableWrap{-webkit-overflow-scrolling:touch}
+  .table-foot{font-size:11.5px}
+  #runHistory{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  #runHistory .mini-table{min-width:420px}
+  .exp-wrap{max-height:400px}
+
+  .stage{flex:1 1 calc(50% - 4px);min-width:calc(50% - 4px)}
+  .stage-rows{font-size:19px}
+  .sqlGrid{gap:10px}
+  table.data{font-size:12px}
+  table.data th{padding:8px 9px}
+  table.data td{padding:9px 9px}
+  .mini-tbl{font-size:11px}
+
+  .amt-grid{gap:8px}
+  .amt-box{padding:10px 11px}
+  .defs dt{width:66px}
+  details.collapse .collapse-body{padding:0 13px 14px}
+  details.collapse > summary{padding:14px 14px;font-size:13.5px}
+
+  .chat-layout{gap:10px}
+  .chat-card{min-height:calc(100vh - 170px);border-radius:14px}
+  .chat-top{padding:12px 13px}
+  .chat-scroll{padding:14px 13px;gap:14px;max-height:calc(100vh - 260px)}
+  .chat-input{padding:10px 11px;gap:8px}
+  .chat-input textarea{font-size:13px;padding:10px 12px}
+  .suggest{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .suggest::-webkit-scrollbar{display:none}
+  .suggest>*{flex:none;white-space:nowrap}
+
+  .modal-mask{padding:10px}
+  .modal{padding:18px 15px 14px;border-radius:16px}
+  .role-menu{width:min(316px,calc(100vw - 24px))}
+
+  #navAi{font-size:11px;padding:5px 8px}
+  .ai-txt-long{display:none}
+  .ai-txt-short{display:inline}
+}
+
+/* ================= 平板 / 触屏（iPad、Android 平板、触屏本） ================= */
+@supports (height:100dvh){
+  .chat-card{min-height:calc(100dvh - 190px)}
+  .chat-scroll{max-height:calc(100dvh - 330px)}
+}
+@media (hover:none) and (pointer:coarse){
+  input,select,textarea{font-size:16px}
+  .btn{min-height:38px}
+  .seg-btn,.chip-btn{padding-top:7px;padding-bottom:7px}
+  .tabs a{padding-top:9px;padding-bottom:9px}
+  .tableWrap{-webkit-overflow-scrolling:touch}
+  .chat-scroll{-webkit-overflow-scrolling:touch}
+  .kpi:active{transform:scale(.985)}
+}
+@media(max-width:1100px){
+  .nav-inner{padding-top:8px;padding-bottom:6px}
+  .tabs a{padding-top:8px;padding-bottom:10px}
+}
+
+/* 平板/窄屏：差异表与结算单表隐藏次要列，核心列一屏可见（详情见订单页） */
+@media(max-width:1100px){
+  table.data.recon{min-width:840px!important}
+  table.data.stmt{min-width:860px!important}
+  table.data .c-amt,table.data .c-opt{display:none}
+  table.data th,table.data td{padding:9px 8px}
+}
+@media(max-width:780px){
+  table.data.recon{min-width:760px!important}
+  table.data .c-conf{display:none}
+}

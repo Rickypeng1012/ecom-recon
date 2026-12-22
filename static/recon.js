@@ -108,13 +108,13 @@
         '<td class="mono">' + esc(d.order_no) + '</td>' +
         '<td><span class="plat"><i style="background:' + (A.PLATFORM_COLOR[d.platform] || '#64748b') + '"></i>' + esc(A.PLATFORM[d.platform] || d.platform) + '</span><div class="mini">' + esc(d.store_label || '') + '</div></td>' +
         '<td style="min-width:190px"><span class="chip" style="background:' + dt.color + '1a;color:' + dt.color + '">' + esc(dt.label) + '</span><div class="cause">' + esc(d.detail || '') + '</div></td>' +
-        '<td class="mono">' + esc(d.currency) + '</td>' +
-        '<td class="num">' + fmtAmt(d.statement_amount, d.currency) + '</td>' +
-        '<td class="num">' + fmtAmt(d.erp_amount, d.currency) + '</td>' +
-        '<td class="num">' + fmtAmt(d.received_amount, d.currency) + '</td>' +
+        '<td class="mono c-amt">' + esc(d.currency) + '</td>' +
+        '<td class="num c-amt">' + fmtAmt(d.statement_amount, d.currency) + '</td>' +
+        '<td class="num c-amt">' + fmtAmt(d.erp_amount, d.currency) + '</td>' +
+        '<td class="num c-amt">' + fmtAmt(d.received_amount, d.currency) + '</td>' +
         '<td class="num"><span class="strong">+' + fmtMoney(d.diff_amount_cny) + '</span>' + (d.currency === 'USD' ? '<div class="mini">原币 +$' + fmt2(d.diff_amount) + '</div>' : '') + '</td>' +
         '<td class="ai-cell"><span class="chip" style="background:' + cat.color + '1a;color:' + cat.color + '">' + esc(cat.label) + '</span><div class="cause">' + esc(d.ai_root_cause || '—') + '</div></td>' +
-        '<td class="num">' + (d.ai_confidence == null ? '—' : Math.round(d.ai_confidence * 100) + '%') + '<div class="mini">' + (d.ai_mode === 'llm' ? 'LLM' : '规则') + '</div></td>' +
+        '<td class="num c-conf">' + (d.ai_confidence == null ? '—' : Math.round(d.ai_confidence * 100) + '%') + '<div class="mini">' + (d.ai_mode === 'llm' ? 'LLM' : '规则') + '</div></td>' +
         '<td>' + (d.ai_need_human ? '<span class="chip chip-red">需人工</span>' : '<span class="chip chip-gray">自动</span>') + '</td>' +
         '<td><span class="chip ' + rev.cls + '">' + rev.label + '</span></td>' +
         '<td style="color:#cbd5e1;font-size:16px">›</td>' +

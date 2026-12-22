@@ -49,8 +49,8 @@
         '<td class="mono">' + esc(r.no) + '</td>' +
         '<td><span class="plat"><i style="background:' + (A.PLATFORM_COLOR[r.platform] || '#64748b') + '"></i>' + esc(r.platform_label) + '</span><div class="mini">' + esc(r.store_label) + '</div></td>' +
         '<td><span class="chip chip-gray">' + (r.half === 'H1' ? '上半月' : '下半月') + '</span><div class="mini">' + esc(r.period_label) + '</div></td>' +
-        '<td class="num">' + r.orders + '</td>' +
-        '<td class="num">' + fmtMoney(r.gmv_cny) + '</td>' +
+        '<td class="num c-opt">' + r.orders + '</td>' +
+        '<td class="num c-opt">' + fmtMoney(r.gmv_cny) + '</td>' +
         '<td class="num"><b>' + fmtMoney(r.net_cny) + '</b></td>' +
         '<td class="num">' + fmtMoney(r.received_cny) + '<div class="progress' + (payRate < 1 ? ' warn' : '') + '" style="margin-top:6px"><i style="width:' + Math.round(payRate * 100) + '%"></i></div></td>' +
         '<td class="num">' + (r.unpaid_cny > 0.005 ? '<span class="strong">' + fmtMoney(r.unpaid_cny) + '</span>' : '<span style="color:#94a3b8">—</span>') + '</td>' +

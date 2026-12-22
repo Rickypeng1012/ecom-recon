@@ -285,8 +285,8 @@ window.App = (function () {
     const el = $('#navAi');
     if (!el) return;
     if (state.aiBusy) { el.className = 'pill-status busy'; el.innerHTML = '<i class="dot"></i>AI 归因中…'; }
-    else if (ov.ai.mode === 'llm') { el.className = 'pill-status ok'; el.innerHTML = '<i class="dot"></i>AI 大模型 · ' + ov.ai.llm_rows + '/' + ov.kpi.diff_count; }
-    else { el.className = 'pill-status warn'; el.innerHTML = '<i class="dot"></i>AI 规则兜底'; }
+    else if (ov.ai.mode === 'llm') { el.className = 'pill-status ok'; el.innerHTML = '<i class="dot"></i><span class="ai-txt-long">AI 大模型 · </span><span class="ai-txt-short">AI </span>' + ov.ai.llm_rows + '/' + ov.kpi.diff_count; }
+    else { el.className = 'pill-status warn'; el.innerHTML = '<i class="dot"></i><span class="ai-txt-long">AI 规则兜底</span><span class="ai-txt-short">AI 规则</span>'; }
     const p = $('#navPeriod');
     if (p) p.innerHTML = '<i class="dot"></i>' + ov.date_range.min_date.slice(5) + '–' + ov.date_range.max_date.slice(5) + ' · 含双12';
     guard($('#navEtl'), 'etl_run');
