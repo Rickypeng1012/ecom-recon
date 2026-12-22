@@ -31,7 +31,6 @@
   }
 
   function applyGuards() {
-    A.guard($('#btnRerunAi'), 'ai_run');
     A.guard($('#btnHook'), 'etl_run');
     A.guard($('#btnUpload'), 'upload');
     A.guard($('#btnReset'), 'upload');
@@ -268,7 +267,6 @@
     if (b) runSql(b.dataset.sql);
   });
   $('#btnHook').addEventListener('click', runHook);
-  $('#btnRerunAi').addEventListener('click', () => A.runAi({ silent: false }));
   $('#upPlatform').addEventListener('change', () => { $('#btnSample').href = '/api/upload/sample?platform=' + $('#upPlatform').value; });
   $('#upFile').addEventListener('change', (e) => {
     const f = e.target.files[0] || null;

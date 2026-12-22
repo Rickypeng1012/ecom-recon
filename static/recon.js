@@ -39,8 +39,6 @@
     state.ov = ov;
     state.diffs = res[1].items || [];
     A.fillTopbar(ov);
-    A.guard($('#btnAi'), 'ai_run');
-    A.guard($('#btnExportRecon'), 'export');
     renderStoreOptions(ov);
     renderChips();
     renderPills();
@@ -144,7 +142,17 @@
     const tr = e.target.closest('tr[data-order]');
     if (tr) location.href = '/orders/' + tr.dataset.order;
   });
-  $('#btnAi').addEventListener('click', () => A.runAi({ silent: false }));
+
+  // 次要筛选收进「更多筛选」；URL 带了次要筛选时自动展开，保证状态可见
+  const moreBtn = $('#btnMoreFilter'), moreBox = $('#moreFilter');
+  function setMore(open) {
+    if (!moreBtn || !moreBox) return;
+    moreBox.hidden = !open;
+    moreBtn.classList.toggle('open', open);
+    moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  if (moreBtn && moreBox) moreBtn.addEventListener('click', () => setMore(moreBox.hidden));
+  if (filter.store || filter.status || filter.human || (filter.sort && filter.sort !== 'amount_desc')) setMore(true);
 
   // 初始回填控件
   $('#fStatus').value = filter.status;

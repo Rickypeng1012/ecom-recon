@@ -11,13 +11,11 @@
 <div class="page">
   <div class="page-head">
     <div>
+      <div class="page-kicker">主线 01 · 盘面</div>
       <h1>对账驾驶舱</h1>
       <p id="pageSub">星城影像器材 · 3 平台 5 家店铺 · 结算周期 —</p>
     </div>
     <div class="page-actions">
-      <a class="btn btn-soft" id="btnExportDash" href="/api/diffs/export.csv" download>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 11l5 5 5-5M4 20h16"/></svg>导出差异 CSV
-      </a>
       <a class="btn btn-primary" href="/recon">进入对账工作台 →</a>
     </div>
   </div>
@@ -57,29 +55,14 @@
     </div>
   </div>
 
-  <div class="grid3 gap">
+  <div class="grid2 gap">
     <div class="card">
       <div class="card-h"><h3>平台表现 <span class="hint">点击进入工作台</span></h3></div>
       <div class="plat-list" id="platList"></div>
     </div>
     <div class="card">
-      <div class="card-h"><h3>店铺排行 <span class="hint">5 家店铺 · 按 GMV</span></h3></div>
-      <div id="storeList"></div>
-    </div>
-    <div class="card">
       <div class="card-h"><h3>差异类型分布 <span class="hint">按金额 · 点击定位</span></h3></div>
       <div class="chart" id="chartTypes"></div>
-    </div>
-  </div>
-
-  <div class="grid2 gap">
-    <div class="card">
-      <div class="card-h"><h3>本期重点差异 <span class="hint">金额 Top 4 · 点击进订单详情</span></h3><a class="hint" href="/recon" style="font-size:12px">全部 16 笔 →</a></div>
-      <div id="topDiffs"></div>
-    </div>
-    <div class="card">
-      <div class="card-h"><h3>对账健康度 <span class="hint">本次 run</span></h3></div>
-      <div id="healthPanel"></div>
     </div>
   </div>
 

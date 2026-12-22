@@ -16,7 +16,6 @@
     const ov = res[0], data = res[1];
     if (ov && !ov.empty) { state.ov = ov; A.fillTopbar(ov); }
     state.data = data;
-    A.guard($('#btnRerunAi'), 'ai_run');
     render();
   }
 
@@ -156,7 +155,7 @@
     const modelName = ai.mode === 'llm' ? ai.model : (ai.model_configured || 'deepseek-chat');
     const note = d.ai_mode === 'llm'
       ? '模型 ' + esc(modelName) + ' · 输出经 Pydantic 校验（6 类枚举 / 置信度 0~1 / 长度约束）'
-      : '规则表兜底' + (ai.available ? ' · 点右上「重跑 AI 归因」可升级大模型' : ' · 未配置 LLM_API_KEY');
+      : '规则表兜底' + (ai.available ? ' · 模型暂不可用，已自动降级' : ' · 未配置 LLM_API_KEY');
     $('#aiHint').innerHTML = d.ai_mode === 'llm' ? '大模型归因' : '规则引擎兜底' + (A.state.aiBusy ? ' · 正在调用大模型…' : '');
 
     $('#aiBody').innerHTML =
@@ -170,11 +169,6 @@
         '<div class="ai-text"><b>根因：</b>' + esc(d.ai_root_cause || '—') + '</div>' +
         '<div class="ai-text"><b>建议动作：</b>' + esc(d.ai_action || '—') + '</div>' +
         '<div class="mini" style="margin-top:9px">' + note + '</div>' +
-        '<div class="why-box">' +
-          '<div class="why-title">✦ AI 深度解读 <span class="hint" style="font-weight:400;color:#94a3b8">把金额、链路、风险一次讲透</span></div>' +
-          '<div class="why-text" id="whyText">点下方按钮，AI 会结合这笔订单的金额对比、原始账单、ERP 与回款记录，说明最可能的原因、风险敞口与下一步动作。</div>' +
-          '<button class="btn btn-grad btn-sm" id="btnWhy" style="margin-top:10px">✦ 生成深度解读</button>' +
-        '</div>' +
       '</div>';
   }
 
@@ -232,8 +226,6 @@
     const b = e.target.closest('.rev-btn');
     if (b) setReview(b.dataset.status);
   });
-  $('#aiBody').addEventListener('click', (e) => { if (e.target.closest('#btnWhy')) deepExplain(); });
-  $('#btnRerunAi').addEventListener('click', async () => { await A.runAi({ silent: false }); });
 
   load();
 })();

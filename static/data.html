@@ -11,13 +11,9 @@
 <div class="page">
   <div class="page-head">
     <div>
+      <div class="page-kicker">主线 04 · 管道</div>
       <h1>数据管道</h1>
-      <p>五步 ETL 流水线 · ODS 原始 vs DWD 清洗后 vs 拒收 · 运行历史 · 核心 SQL 现场执行 · n8n 自动化</p>
-    </div>
-    <div class="page-actions">
-      <button class="btn btn-soft" id="btnRerunAi">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 2.5l1.9 5.1L18 9.5l-5.1 1.9L11 16.5l-1.9-5.1L4 9.5l5.1-1.9z"/><path d="M18.5 14l.85 2.25L21.6 17.1l-2.25.85L18.5 20.2l-.85-2.25-2.25-.85 2.25-.85z"/></svg><span>重跑 AI 归因</span>
-      </button>
+      <p>五步 ETL 流水线 · 数据质量（原始 / 清洗 / 拒收）· 运行历史</p>
     </div>
   </div>
 
@@ -27,28 +23,6 @@
       <span class="hint" id="pipelineMeta"></span>
     </div>
     <div class="pipeline" id="pipeline"></div>
-  </div>
-
-  <div class="card gap" id="uploadCard">
-    <div class="card-h">
-      <h3>导入平台账单 <span class="hint">真实输入：中文 / 英文表头自动映射 → 追加到该平台原始账单（ODS 追加批次）→ 自动重跑对账</span></h3>
-      <span class="hint" id="uploadRoleHint"></span>
-    </div>
-    <div class="upload-row">
-      <select id="upPlatform">
-        <option value="tmall">天猫</option>
-        <option value="douyin">抖音</option>
-        <option value="amazon">亚马逊</option>
-      </select>
-      <label class="btn btn-soft btn-sm file-btn" for="upFile">
-        <input type="file" id="upFile" accept=".csv,text/csv" hidden><span id="upFileName">选择 CSV 文件…</span>
-      </label>
-      <button class="btn btn-primary btn-sm" id="btnUpload">上传并重算</button>
-      <a class="btn btn-ghost btn-sm" id="btnSample" href="/api/upload/sample?platform=tmall" download>下载示例账单</a>
-      <button class="btn btn-ghost btn-sm" id="btnReset" style="display:none">恢复演示数据</button>
-    </div>
-    <div class="hint" style="margin-top:8px;line-height:1.7">必填列：<b>订单号</b>、<b>成交金额</b>（也认「订单编号 / 买家实付 / 实付金额」等别名）；店铺、日期、数量、币种等缺省列按平台默认补齐；¥、千分位、大小写、RMB/usd 等脏格式会原样进 ODS 由清洗规则处理。示例账单含 3 笔新订单 + 1 行 qty=0 非法数据。</div>
-    <div class="up-result" id="upResult"></div>
   </div>
 
   <div class="card gap">
@@ -79,16 +53,38 @@
     </div>
   </div>
 
-  <div class="card gap">
-    <div class="card-h">
-      <h3>核心 SQL <span class="hint">上方 = 后端 ETL 实际执行的语句；点「▶ 运行」在 SQLite 现场执行只读校验查询</span></h3>
-    </div>
-    <div class="sqlGrid" id="sqlPanel"><div class="empty">加载中…</div></div>
-  </div>
-
-  <details class="collapse gap">
-    <summary>工程细节：口径定义 · n8n 工作流 · API 一览</summary>
+  <details class="collapse gap" id="engDetails">
+    <summary>工程细节 · 导入账单 / 核心 SQL / 口径 / n8n / API（被追问时再展开）</summary>
     <div class="collapse-body">
+      <div class="card gap" id="uploadCard">
+        <div class="card-h">
+          <h3>导入平台账单 <span class="hint">真实输入：中文 / 英文表头自动映射 → 追加到该平台原始账单（ODS 追加批次）→ 自动重跑对账</span></h3>
+          <span class="hint" id="uploadRoleHint"></span>
+        </div>
+        <div class="upload-row">
+          <select id="upPlatform">
+            <option value="tmall">天猫</option>
+            <option value="douyin">抖音</option>
+            <option value="amazon">亚马逊</option>
+          </select>
+          <label class="btn btn-soft btn-sm file-btn" for="upFile">
+            <input type="file" id="upFile" accept=".csv,text/csv" hidden><span id="upFileName">选择 CSV 文件…</span>
+          </label>
+          <button class="btn btn-primary btn-sm" id="btnUpload">上传并重算</button>
+          <a class="btn btn-ghost btn-sm" id="btnSample" href="/api/upload/sample?platform=tmall" download>下载示例账单</a>
+          <button class="btn btn-ghost btn-sm" id="btnReset" style="display:none">恢复演示数据</button>
+        </div>
+        <div class="hint" style="margin-top:8px;line-height:1.7">必填列：<b>订单号</b>、<b>成交金额</b>（也认「订单编号 / 买家实付 / 实付金额」等别名）；店铺、日期、数量、币种等缺省列按平台默认补齐；¥、千分位、大小写、RMB/usd 等脏格式会原样进 ODS 由清洗规则处理。示例账单含 3 笔新订单 + 1 行 qty=0 非法数据。</div>
+        <div class="up-result" id="upResult"></div>
+      </div>
+
+      <div class="card gap">
+        <div class="card-h">
+          <h3>核心 SQL <span class="hint">上方 = 后端 ETL 实际执行的语句；点「▶ 运行」在 SQLite 现场执行只读校验查询</span></h3>
+        </div>
+        <div class="sqlGrid" id="sqlPanel"><div class="empty">加载中…</div></div>
+      </div>
+
       <div class="grid2">
         <div>
           <div class="card-h" style="margin-bottom:10px"><h3>核心口径 <span class="hint">面试必背</span></h3></div>

@@ -195,25 +195,36 @@ window.App = (function () {
   }
 
   /* ---------------- 顶栏 + 角色切换 ---------------- */
+  /* 主线 4 站常驻导航；结算单、权限审计是“被追问再开”的备用证据，收进「更多」 */
   const NAV_ITEMS = [
     ['dashboard', '/', '驾驶舱'],
     ['recon', '/recon', '对账工作台'],
-    ['statements', '/statements', '结算单'],
     ['data', '/data', '数据管道'],
-    ['audit', '/audit', '权限与审计'],
     ['assistant', '/assistant', 'AI 助手'],
+  ];
+  const NAV_MORE = [
+    ['statements', '/statements', '结算单'],
+    ['audit', '/audit', '权限与审计'],
   ];
 
   function mountNav(active) {
     const host = $('#topnav');
     if (!host) return;
     host.className = 'topnav';
+    const moreActive = NAV_MORE.some((it) => it[0] === active);
     host.innerHTML =
       '<div class="nav-inner">' +
         '<a class="brand" href="/"><span class="brand-logo">星</span><span class="brand-text"><b>星城影像</b><i>Ecom Recon · 财务对账中台</i></span></a>' +
         '<nav class="tabs">' + NAV_ITEMS.map((it) =>
           '<a href="' + it[1] + '" class="' + (it[0] === active ? 'active ' : '') + (it[0] === 'assistant' ? 'tab-ai' : '') + '">' +
-          (it[0] === 'assistant' ? SPARK : '') + it[2] + '</a>').join('') + '</nav>' +
+          (it[0] === 'assistant' ? SPARK : '') + it[2] + '</a>').join('') +
+          '<span class="nav-more-wrap">' +
+            '<button type="button" class="nav-more-btn' + (moreActive ? ' active' : '') + '" id="navMoreBtn" aria-haspopup="true" aria-expanded="false">更多<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>' +
+            '<div class="nav-more-menu" id="navMoreMenu">' +
+              NAV_MORE.map((it) => '<a href="' + it[1] + '" class="' + (it[0] === active ? 'active' : '') + '">' + it[2] + '</a>').join('') +
+            '</div>' +
+          '</span>' +
+        '</nav>' +
         '<div class="nav-right">' +
           '<span class="pill-status" id="navAi"><i class="dot"></i>AI：—</span>' +
           '<span class="pill-status" id="navPeriod"><i class="dot"></i>—</span>' +
@@ -229,6 +240,16 @@ window.App = (function () {
         '</div>' +
       '</div>';
     $('#navEtl').addEventListener('click', runEtlFlow);
+    const moreBtn = $('#navMoreBtn'), moreMenu = $('#navMoreMenu');
+    if (moreBtn && moreMenu) {
+      moreBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const open = moreMenu.classList.toggle('show');
+        moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      moreMenu.addEventListener('click', (e) => { if (e.target.closest('a')) moreMenu.classList.remove('show'); });
+      document.addEventListener('click', () => { moreMenu.classList.remove('show'); moreBtn.setAttribute('aria-expanded', 'false'); });
+    }
     $('#roleChip').addEventListener('click', (e) => { e.stopPropagation(); const m = $('#roleMenu'); m.classList.toggle('show'); });
     $('#roleMenu').addEventListener('click', (e) => {
       const item = e.target.closest('[data-role-id]');

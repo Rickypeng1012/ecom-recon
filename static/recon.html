@@ -11,26 +11,23 @@
 <div class="page">
   <div class="page-head">
     <div>
+      <div class="page-kicker">主线 02 · 差异</div>
       <h1>对账工作台</h1>
-      <p>7 类差异逐笔可筛 · AI 归因 · 人工确认 · 点击任意行进入订单详情</p>
-    </div>
-    <div class="page-actions">
-      <button class="btn btn-soft" id="btnAi">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 2.5l1.9 5.1L18 9.5l-5.1 1.9L11 16.5l-1.9-5.1L4 9.5l5.1-1.9z"/><path d="M18.5 14l.85 2.25L21.6 17.1l-2.25.85L18.5 20.2l-.85-2.25-2.25-.85 2.25-.85z"/></svg><span>重跑 AI 归因</span>
-      </button>
-      <a class="btn btn-soft" id="btnExportRecon" href="/api/diffs/export.csv" download>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 11l5 5 5-5M4 20h16"/></svg>导出 CSV
-      </a>
+      <p>差异逐笔可查 · 按类型 / 平台筛选 · 点任意行看证据链（AI 归因 · 人工确认）</p>
     </div>
   </div>
 
   <div class="card">
-    <div class="filterbar">
+    <div class="filterbar recon-bar">
       <div class="chips" id="typeChips"></div>
     </div>
-    <div class="filterbar" style="margin-bottom:14px">
+    <div class="filterbar recon-bar">
       <div class="pills" id="platformPills"></div>
-      <div class="filter-right">
+      <input type="search" id="fQ" class="recon-search" placeholder="搜索订单号 / 明细 / 根因…">
+      <button type="button" class="btn btn-ghost btn-sm filter-toggle" id="btnMoreFilter" aria-expanded="false">更多筛选 <span class="caret">▾</span></button>
+    </div>
+    <div class="filter-more" id="moreFilter" hidden>
+      <div class="filter-more-in">
         <select id="fStore"><option value="">全部店铺</option></select>
         <select id="fStatus">
           <option value="">全部处理状态</option>
@@ -40,7 +37,6 @@
           <option value="ignored">已忽略</option>
         </select>
         <label class="check"><input type="checkbox" id="fHuman">仅需人工</label>
-        <input type="search" id="fQ" placeholder="搜索订单号 / 明细 / 根因…" style="min-width:210px">
         <select id="fSort">
           <option value="amount_desc">金额高 → 低</option>
           <option value="amount_asc">金额低 → 高</option>
