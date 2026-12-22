@@ -2,3 +2,4 @@
 *.png binary
 *.jpg binary
 *.bat text eol=crlf
+*.bat text eol=crlf
